@@ -1,0 +1,357 @@
+import * as store from './store.js';
+import { openPdf } from './pdf.js';
+import { Viewer } from './viewer.js';
+import { attachGestures } from './gestures.js';
+import { SYMBOLS, icon } from './symbols.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+};
+const megabytes = (bytes) => `${(bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0)} Mo`;
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+let book = null;     // fiche du livre ouvert
+let loading = null;  // chargement PDF.js en cours
+let openToken = 0;
+let returnPage = null;
+const measures = { openMs: 0, renders: [] };
+
+const viewer = new Viewer($('stage'), $('holder'), {
+  onRendered(page, duration) {
+    measures.renders.push(duration);
+    if (measures.renders.length > 50) measures.renders.shift();
+    $('pageError').hidden = true;
+  },
+  onError(page, error) {
+    console.error(error);
+    $('pageError').textContent = `La page ${page} n’a pas pu être affichée.`;
+    $('pageError').hidden = false;
+  },
+});
+
+function message(text) {
+  $('toast').textContent = text;
+  $('toast').hidden = false;
+  clearTimeout(message.timer);
+  message.timer = setTimeout(() => { $('toast').hidden = true; }, 5000);
+}
+
+function ask(text, confirmLabel) {
+  $('confirmText').textContent = text;
+  $('confirmOk').textContent = confirmLabel;
+  const dialog = $('confirm');
+  dialog.returnValue = '';
+  dialog.showModal();
+  return new Promise((resolve) => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'ok'), { once: true });
+  });
+}
+
+function save() {
+  if (book) store.saveBook(book).catch(() => message('Impossible d’enregistrer. Vérifiez la place libre.'));
+}
+
+// ---------- Bibliothèque ----------
+
+async function showLibrary() {
+  const books = (await store.listBooks()).sort((a, b) => (b.openedAt || b.addedAt) - (a.openedAt || a.addedAt));
+  $('empty').hidden = books.length > 0;
+  $('books').replaceChildren(...books.map((b) => {
+    const percent = b.pages > 1 ? Math.round(((b.lastPage - 1) / (b.pages - 1)) * 100) : 100;
+    const open = el('button', { className: 'book-open' },
+      el('span', { className: 'book-title', textContent: b.name }),
+      el('span', { className: 'book-meta', textContent: `Page ${b.lastPage} sur ${b.pages} · ${percent} % · ${megabytes(b.size)}` }),
+      el('span', { className: 'book-progress' }, el('span', { style: `width:${percent}%` })));
+    open.onclick = () => openBook(b.id);
+    const remove = el('button', { className: 'icon-button', innerHTML: icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>') });
+    remove.setAttribute('aria-label', `Retirer ${b.name}`);
+    remove.onclick = async () => {
+      if (!await ask(`Retirer « ${b.name} » ? Ses rubans seront perdus. Votre fichier d’origine n’est pas touché.`, 'Retirer')) return;
+      await store.deleteBook(b.id);
+      await showLibrary();
+    };
+    return el('li', { className: 'book' }, open, remove);
+  }));
+}
+
+async function importFile(file) {
+  if (!file) return;
+  const existing = (await store.listBooks()).find((b) => b.fileName === file.name && b.size === file.size);
+  if (existing) { message('Ce livre est déjà dans la bibliothèque.'); return openBook(existing.id); }
+  const { quota, usage } = await navigator.storage.estimate();
+  if (quota && quota - usage < file.size * 1.05) return message('Pas assez de place libre pour ce livre.');
+  await navigator.storage.persist?.();
+
+  const id = newId();
+  busy(`Copie du livre… 0 %`);
+  let task;
+  try {
+    await store.writeFile(id, file, (p) => busy(`Copie du livre… ${Math.round(p * 100)} %`));
+    busy('Lecture du livre…');
+    let cancelled = false;
+    task = openPdf(await store.readFile(id), {
+      onPassword: (wrong) => {
+        const answer = window.prompt(wrong ? 'Mot de passe incorrect. Réessayez :' : 'Ce PDF est protégé. Mot de passe :');
+        cancelled = answer === null;
+        return answer;
+      },
+      onReadError: () => task.destroy(),
+    });
+    const doc = await task.promise.catch((e) => { throw cancelled ? new Error('annulé') : e; });
+    await store.saveBook({
+      id, name: file.name.replace(/\.pdf$/i, ''), fileName: file.name, size: file.size,
+      pages: doc.numPages, lastPage: 1, zoom: 1, bookmarks: [], addedAt: Date.now(),
+    });
+    await task.destroy();
+    busy(null);
+    await openBook(id);
+  } catch (error) {
+    console.error(error);
+    await task?.destroy();
+    await store.removeFile(id).catch(() => {});
+    busy(null);
+    if (error.message !== 'annulé') {
+      message(error.name === 'QuotaExceededError' ? 'Pas assez de place libre pour ce livre.' : 'Ce fichier n’a pas pu être ouvert. Est-ce bien un PDF complet ?');
+    }
+  }
+}
+
+function busy(text) {
+  $('busy').hidden = !text;
+  $('busyText').textContent = text || '';
+}
+
+// ---------- Lecture ----------
+
+async function openBook(id) {
+  const token = ++openToken;
+  const record = await store.getBook(id);
+  if (!record) return;
+  book = record;
+  returnPage = null;
+  measures.renders = [];
+  $('library').hidden = true;
+  $('reader').hidden = false;
+  if (history.state?.view !== 'reader') history.pushState({ view: 'reader' }, '');
+  $('title').textContent = book.name;
+  $('pageError').hidden = true;
+  updateChrome(book.lastPage);
+  busy('Ouverture…');
+  const started = performance.now();
+  loading?.destroy();
+  let task;
+  try {
+    task = loading = openPdf(await store.readFile(id), {
+      onPassword: (wrong) => window.prompt(wrong ? 'Mot de passe incorrect. Réessayez :' : 'Ce PDF est protégé. Mot de passe :'),
+      onReadError: () => message('Lecture du fichier impossible.'),
+    });
+    const doc = await task.promise;
+    if (token !== openToken) return;
+    await viewer.setDocument(doc, book.lastPage, book.zoom);
+    if (token !== openToken) return;
+    measures.openMs = performance.now() - started;
+    book.openedAt = Date.now();
+    save();
+    busy(null);
+  } catch (error) {
+    if (token !== openToken) return;
+    console.error(error);
+    busy(null);
+    message('Ce livre n’a pas pu être ouvert.');
+    history.back();
+  }
+}
+
+function closeBook() {
+  openToken++;
+  viewer.close();
+  loading?.destroy();
+  loading = null;
+  book = null;
+  busy(null);
+  $('reader').hidden = true;
+  $('library').hidden = false;
+  showLibrary();
+}
+
+function updateChrome(page) {
+  if (!book) return;
+  const ratio = book.pages > 1 ? (page - 1) / (book.pages - 1) : 1;
+  $('position').textContent = `Page ${page} sur ${book.pages}`;
+  $('percent').textContent = `${Math.round(ratio * 100)} % lu`;
+  $('marker').style.left = `${ratio * 100}%`;
+  $('previous').disabled = page <= 1;
+  $('next').disabled = page >= book.pages;
+  $('return').hidden = returnPage === null || returnPage === page;
+  $('return').textContent = `↩ Revenir page ${returnPage}`;
+  $('stage').classList.toggle('with-return', !$('return').hidden);
+  drawRibbons(page);
+}
+
+function goTo(page, { jump = false } = {}) {
+  if (!book || !viewer.doc) return;
+  const target = Math.min(Math.max(1, page), book.pages);
+  if (target === viewer.page) return;
+  if (jump) returnPage = viewer.page;
+  book.lastPage = target;
+  save();
+  updateChrome(target);
+  viewer.show(target);
+}
+
+// ---------- Rubans ----------
+
+function ribbonShape(symbol) {
+  const s = SYMBOLS[symbol] || SYMBOLS.soleil;
+  return el('span', { className: 'ribbon-shape', style: `background:${s.color}`, innerHTML: icon(s.path, 24) });
+}
+
+function drawRibbons(page) {
+  const here = book.bookmarks.filter((m) => m.page === page);
+  $('ribbons').replaceChildren(...here.map((mark) => {
+    const button = el('button', { className: 'ribbon' }, ribbonShape(mark.symbol));
+    button.setAttribute('aria-label', `Ruban ${mark.name || SYMBOLS[mark.symbol].label}`);
+    button.onclick = openMarks;
+    return button;
+  }));
+}
+
+function openPlace() {
+  if (!viewer.doc) return;
+  $('placeTitle').textContent = `Poser un ruban page ${viewer.page}`;
+  $('markName').value = '';
+  $('place').showModal();
+}
+
+function place(symbol) {
+  const name = $('markName').value.trim();
+  const same = book.bookmarks.find((m) => m.page === viewer.page && m.symbol === symbol);
+  if (same) same.name = name || same.name;
+  else book.bookmarks.push({ id: newId(), page: viewer.page, symbol, name, at: Date.now() });
+  save();
+  drawRibbons(viewer.page);
+  $('place').close();
+}
+
+function openMarks() {
+  if (!book) return;
+  const marks = [...book.bookmarks].sort((a, b) => a.page - b.page);
+  $('noMarks').hidden = marks.length > 0;
+  $('markList').replaceChildren(...marks.map((mark) => {
+    const go = el('button', { className: 'mark-go' }, ribbonShape(mark.symbol),
+      el('span', { className: 'mark-text' },
+        el('strong', { textContent: mark.name || SYMBOLS[mark.symbol].label }),
+        el('span', { textContent: `Page ${mark.page}` })));
+    go.onclick = () => { $('marks').close(); goTo(mark.page, { jump: true }); };
+    const remove = el('button', { className: 'icon-button', innerHTML: icon('<path d="M6 6l12 12M18 6L6 18"/>') });
+    remove.setAttribute('aria-label', `Enlever le ruban page ${mark.page}`);
+    remove.onclick = async () => {
+      if (!await ask(`Enlever le ruban de la page ${mark.page} ?`, 'Enlever')) return;
+      book.bookmarks = book.bookmarks.filter((m) => m.id !== mark.id);
+      save();
+      drawRibbons(viewer.page);
+      openMarks();
+    };
+    return el('li', { className: 'mark' }, go, remove);
+  }));
+  if (!$('marks').open) $('marks').showModal();
+}
+
+// ---------- Aller à la page, mesures ----------
+
+function openGoTo() {
+  if (!viewer.doc) return;
+  for (const input of [$('pageNumber'), $('pageSlider')]) {
+    input.max = book.pages;
+    input.value = viewer.page;
+  }
+  $('goto').showModal();
+  $('pageNumber').select();
+}
+
+async function openMeasures() {
+  const r = measures.renders;
+  const average = r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0;
+  const kept = await navigator.storage.persisted?.();
+  $('measureText').textContent = [
+    `Livre : ${book.pages} pages, ${megabytes(book.size)}`,
+    `Ouverture : ${(measures.openMs / 1000).toFixed(1)} s`,
+    `Préparation d’une page, en moyenne : ${(average / 1000).toFixed(2)} s`,
+    `Page la plus lente : ${(Math.max(0, ...r) / 1000).toFixed(2)} s`,
+    `Stockage protégé : ${kept ? 'oui' : 'non'}`,
+    `Écran : ${window.innerWidth} × ${window.innerHeight}, densité ${window.devicePixelRatio}`,
+  ].join('\n');
+  $('measures').showModal();
+}
+
+// ---------- Branchements ----------
+
+$('file').onchange = async (event) => {
+  const [file] = event.target.files;
+  event.target.value = '';
+  await importFile(file);
+};
+$('add').onclick = () => $('file').click();
+$('back').onclick = () => history.back();
+window.addEventListener('popstate', () => { if (!$('reader').hidden) closeBook(); });
+$('previous').onclick = () => goTo(viewer.page - 1);
+$('next').onclick = () => goTo(viewer.page + 1);
+$('mark').onclick = openPlace;
+$('myMarks').onclick = openMarks;
+$('gotoButton').onclick = openGoTo;
+$('progress').onclick = openGoTo;
+$('return').onclick = () => { const p = returnPage; returnPage = null; goTo(p); };
+$('info').onclick = openMeasures;
+// « Entrée » sur le clavier range le clavier au lieu de fermer la fenêtre sans poser le ruban.
+$('markName').onkeydown = (event) => {
+  if (event.key === 'Enter') { event.preventDefault(); event.target.blur(); }
+};
+$('pageSlider').oninput = () => { $('pageNumber').value = $('pageSlider').value; };
+$('pageNumber').oninput = () => { $('pageSlider').value = $('pageNumber').value; };
+$('gotoForm').onsubmit = (event) => {
+  if (event.submitter?.value !== 'ok') return;
+  const page = Number.parseInt($('pageNumber').value, 10);
+  if (Number.isFinite(page)) goTo(page, { jump: true });
+};
+$('choices').replaceChildren(...Object.entries(SYMBOLS).map(([key, s]) => {
+  const button = el('button', { type: 'button', className: 'choice' }, ribbonShape(key), el('span', { textContent: s.label }));
+  button.onclick = () => place(key);
+  return button;
+}));
+
+document.addEventListener('keydown', (event) => {
+  if ($('reader').hidden || document.querySelector('dialog[open]')) return;
+  if (event.key === 'ArrowRight' || event.key === 'PageDown') goTo(viewer.page + 1);
+  if (event.key === 'ArrowLeft' || event.key === 'PageUp') goTo(viewer.page - 1);
+});
+
+attachGestures($('stage'), $('holder'), viewer, {
+  turn: (step) => goTo(viewer.page + step),
+  zoomed: (zoom) => { if (book) { book.zoom = zoom; save(); } },
+});
+
+let resizeTimer;
+new ResizeObserver(() => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    const current = viewer.cache.get(viewer.page);
+    if (viewer.doc && current && current.key !== viewer.key()) viewer.refresh();
+  }, 250);
+}).observe($('stage'));
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
+
+(async () => {
+  if (history.state?.view === 'reader') history.replaceState(null, '');
+  try {
+    if (!navigator.storage?.getDirectory) throw new Error('stockage absent');
+    await store.cleanOrphans();
+    await showLibrary();
+  } catch (error) {
+    console.error(error);
+    message('Ce navigateur ne permet pas d’enregistrer les livres. Utilisez Chrome, hors navigation privée.');
+  }
+})();

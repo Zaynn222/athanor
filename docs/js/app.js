@@ -7,6 +7,8 @@ import { $, el, newId } from './dom.js';
 import { createAnnotations, ribbonShape } from './annotations.js';
 import { exportBackup, importBackup, adopt, backupOverdue } from './backup.js';
 import { createSearch } from './search.js';
+import { createScan } from './scan.js';
+import { createSpeech } from './speech.js';
 import { createDisplay, createOutline } from './reading.js';
 import { createShared } from './shared.js';
 import { createEverywhere } from './everywhere.js';
@@ -28,6 +30,8 @@ const viewer = new Viewer($('stage'), $('holder'), {
     if (measures.renders.length > 50) measures.renders.shift();
     $('pageError').hidden = true;
     annotations.paint();
+    scan.draw();
+    speech.rendered(page);
   },
   onError(page, error) {
     console.error(error);
@@ -58,7 +62,9 @@ function save() {
   if (book) store.saveBook(book).catch(() => message('Impossible d’enregistrer. Vérifiez la place libre.'));
 }
 
-const search = createSearch({ viewer, goTo, repaint: () => annotations.paint() });
+const recognized = (n) => (book ? store.readRecognized(book.id, n) : null);
+viewer.recognized = recognized;
+const search = createSearch({ viewer, goTo, recognized, repaint: () => annotations.paint() });
 const gravures = createGravures({
   getBook: () => book, viewer, goTo, openBook, ask, message,
   changed: () => { book.changedAt = Date.now(); save(); annotations.paint(); },
@@ -69,7 +75,7 @@ const annotations = createAnnotations({
     startLink: (label) => shared.startLink(label), editTerm: (t, word) => shared.editTerm(t, word),
     linksOfBook: (b) => shared.linksOfBook(b), linkRow: (...args) => shared.linkRow(...args),
   },
-  decorate: (sheet) => search.paint(sheet),
+  decorate: (sheet) => { search.paint(sheet); speech.paint(sheet); },
 });
 viewer.repaint = () => annotations.paint();
 
@@ -89,6 +95,13 @@ async function exportNotes(books, common) {
 }
 const display = createDisplay({ viewer });
 const showOutline = createOutline({ viewer, goTo });
+const scan = createScan({
+  getBook: () => book, viewer, message, hold: display.hold,
+  recognized: (n) => { search.forget(n); viewer.forget(n); },
+});
+const speech = createSpeech({
+  getBook: () => book, viewer, goTo, scan, message, hold: display.hold, repaint: () => annotations.paint(),
+});
 const shared = createShared({
   getBook: () => book, viewer, goTo, openBook, ask, message, saveOpenBook: save,
   searchAll: (word) => everywhere.open(word),
@@ -182,6 +195,7 @@ async function openBook(id, startPage) {
   if (!record) return;
   if (startPage) record.lastPage = Math.min(startPage, record.pages);
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  if (book?.id !== id) { speech.stop(); scan.reset(); }
   annotations.reset();
   viewer.close(); // on peut venir d'un autre livre ouvert, en suivant un lien
   book = record;
@@ -227,6 +241,8 @@ async function openBook(id, startPage) {
 
 function closeBook() {
   openToken++;
+  speech.stop();
+  scan.reset();
   annotations.reset();
   search.reset();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();

@@ -98,7 +98,7 @@ async function run(name, device) {
   await everywhere('creuset');
   const got = await groups();
   check(got === 'Dans mes notes:2 sommaire:2', 'notes et livres fouillés ensemble, sans accents ni majuscules', got);
-  check((await page.textContent('#allStatus')).includes('jpx (scanné, sans texte)'), 'livre scanné signalé');
+  check((await page.textContent('#allStatus')).includes('jpx (scanné, texte pas encore reconnu)'), 'livre scanné signalé');
   await page.screenshot({ path: `${SHOTS}/${name}-partout.png` });
   await page.click('#allResults section:has(h4:text("sommaire")) .result >> nth=1'); await shown(3, 'sommaire');
   check(await page.locator('.found').count() === 2, 'résultat : bon livre, bonne page, mots entourés');
@@ -149,7 +149,7 @@ async function run(name, device) {
   check(true, 'appareil neuf : reprise à la page où l’on en était');
   await fresh.jump(120);
   await p.click('#linkBadge'); await p.click('#linkList .mark-go');
-  await p.waitForSelector('#toast:not([hidden])');
+  await p.waitForFunction(() => document.querySelector('#toast').textContent.startsWith('Ajoutez d’abord'), null, { timeout: 15000 }).catch(() => {});
   check((await p.textContent('#toast')).includes('Ajoutez d’abord'), 'lien vers un livre absent : message clair');
   await p.click('#linkList .icon-button'); await p.click('#confirmOk');
   await p.waitForFunction(() => document.querySelector('#linkBadge').hidden && !document.querySelector('#links').open);

@@ -91,6 +91,7 @@ export async function deleteBook(id) {
   const book = await getBook(id);
   for (const gravure of book?.gravures || []) await removeImage(gravure.id);
   await removeText(id);
+  await removeRecognized(id);
   await run('readwrite', (s) => s.delete(id));
   await removeFile(id);
 }
@@ -125,4 +126,40 @@ export async function writeText(id, data) {
 
 export async function removeText(id) {
   await (await folder('textes')).removeEntry(`${id}.json`).catch(() => {});
+}
+
+// Texte reconnu sur les pages scannées : un petit fichier par page.
+const scanName = (id, page) => `${id}.${page}.json`;
+
+export async function hasRecognized(id, page) {
+  try {
+    await (await folder('ocr')).getFileHandle(scanName(id, page));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function readRecognized(id, page) {
+  try {
+    const handle = await (await folder('ocr')).getFileHandle(scanName(id, page));
+    const lines = JSON.parse(await (await handle.getFile()).text());
+    return Array.isArray(lines) ? lines : null;
+  } catch {
+    return null; // pas encore reconnue, ou fichier abîmé
+  }
+}
+
+export async function writeRecognized(id, page, lines) {
+  const handle = await (await folder('ocr')).getFileHandle(scanName(id, page), { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(JSON.stringify(lines));
+  await writable.close();
+}
+
+export async function removeRecognized(id) {
+  const dir = await folder('ocr');
+  const names = [];
+  for await (const name of dir.keys()) if (name.startsWith(`${id}.`)) names.push(name);
+  for (const name of names) await dir.removeEntry(name).catch(() => {});
 }

@@ -1,4 +1,5 @@
 import { TextLayer } from './pdf.js';
+import { buildLayer, isBlank } from './scan.js';
 
 // Affiche une page à la fois et prépare les voisines à l'avance.
 const MAX_PIXELS = 6_000_000;
@@ -153,18 +154,24 @@ export class Viewer {
     const text = document.createElement('div');
     text.className = 'textLayer';
     sheet.append(canvas, marks, text);
+    let lines = null; // texte reconnu d'une page scannée
     try {
       const content = await page.getTextContent();
-      sheet.dataset.text = content.items.some((item) => item.str?.trim()) ? 'oui' : 'non';
-      if (!entry.cancelled) await new TextLayer({ textContentSource: content, container: text, viewport }).render();
-      // Empêche la sélection de « sauter » quand on étire ses poignées entre deux lignes.
-      const end = document.createElement('div');
-      end.className = 'endOfContent';
-      text.append(end);
+      sheet.dataset.text = isBlank(content.items.map((item) => item.str || '').join('')) ? 'non' : 'oui';
+      if (sheet.dataset.text === 'non') lines = await this.recognized?.(number);
+      if (!lines?.length && !entry.cancelled) await new TextLayer({ textContentSource: content, container: text, viewport }).render();
     } catch (error) {
       console.warn('Texte de la page illisible', error); // la page reste lisible et surlignable par zones
       sheet.dataset.text = 'non';
     }
+    if (lines) sheet.dataset.known = 'oui';
+    if (lines?.length) {
+      buildLayer(text, lines, parseFloat(canvas.style.width), parseFloat(canvas.style.height), viewport.scale);
+    }
+    // Empêche la sélection de « sauter » quand on étire ses poignées entre deux lignes.
+    const end = document.createElement('div');
+    end.className = 'endOfContent';
+    text.append(end);
     // Le cadre ne montre que la partie utile de la feuille (toute la feuille si on ne rogne pas).
     const frame = document.createElement('div');
     frame.className = 'frame';
@@ -216,6 +223,15 @@ export class Viewer {
       if (generation !== this.generation || !this.doc) return;
       if (n >= 1 && n <= this.doc.numPages) await this.entry(n).promise.catch(() => {});
     }
+  }
+
+  // Une page a changé (texte reconnu) : on la prépare de nouveau.
+  forget(number) {
+    const entry = this.cache.get(number);
+    if (!entry) return;
+    this.cache.delete(number);
+    this.release(entry);
+    if (number === this.page) this.refresh();
   }
 
   refresh() {

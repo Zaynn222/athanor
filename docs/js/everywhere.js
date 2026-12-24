@@ -3,6 +3,7 @@ import * as store from './store.js';
 import { openPdf } from './pdf.js';
 import { $, el } from './dom.js';
 import { normalize, foldQuery, extract } from './textsearch.js';
+import { isBlank, textOfLines } from './scan.js';
 
 const PER_BOOK = 100;
 
@@ -116,8 +117,18 @@ export function createEverywhere({ openBook, getShared, mark, gravures, openNote
         silent.push(`${book.name} (illisible)`);
         continue;
       }
+      // Pages scannées : on prend le texte reconnu, quand il existe.
+      let unread = 0;
+      pages = [...pages];
+      for (let i = 0; i < pages.length && mine === token; i++) {
+        if (!isBlank(pages[i])) continue;
+        const lines = await store.readRecognized(book.id, i + 1);
+        if (lines) pages[i] = textOfLines(lines);
+        else unread++;
+      }
       if (mine !== token) return;
-      if (!pages.some((p) => p.trim())) { silent.push(`${book.name} (scanné, sans texte)`); continue; }
+      if (unread && pages.some((p) => p.trim())) silent.push(`${unread} page(s) scannée(s) de ${book.name}`);
+      if (!pages.some((p) => p.trim())) { silent.push(`${book.name} (scanné, texte pas encore reconnu)`); continue; }
       let list = null;
       let count = 0;
       for (let i = 0; i < pages.length && count < PER_BOOK; i++) {

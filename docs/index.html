@@ -46,6 +46,7 @@
     <div class="heading"><h2 id="title"></h2></div>
     <button id="searchButton" class="icon-button" aria-label="Rechercher"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg></button>
     <button id="notebookButton" class="icon-button" aria-label="Carnet du livre"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/></svg></button>
+    <button id="listenButton" class="icon-button" aria-label="Lire à voix haute" aria-pressed="false"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/></svg></button>
     <button id="settingsButton" class="icon-button" aria-label="Affichage"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button>
   </header>
   <div id="zoneHint" hidden>
@@ -66,6 +67,7 @@
     </div>
   </div>
   <div id="linkBanner" hidden><span id="linkFrom"></span><button id="linkHere">Lier ici</button><button id="linkCancel">Annuler</button></div>
+  <div id="scanBanner" hidden><span id="scanText" role="status"></span><button id="scanPage">Cette page</button><button id="scanAll">Tout le livre</button><button id="scanStop">Arrêter</button><button id="scanClose" aria-label="Fermer">✕</button></div>
   <div class="page-area">
     <div id="stage"><div id="holder"></div></div>
     <div id="ribbons"></div>
@@ -74,6 +76,13 @@
     <button id="return" hidden></button>
     <button id="linkBadge" hidden></button>
     <div id="searchChip" hidden><button id="searchAgain"></button><button id="searchClear" aria-label="Effacer la recherche">✕</button></div>
+  </div>
+  <div id="speechBar" role="group" aria-label="Voix haute" hidden>
+    <button id="speechPrevious" aria-label="Phrase précédente">⏮</button>
+    <button id="speechPlay">❚❚</button>
+    <button id="speechNext" aria-label="Phrase suivante">⏭</button>
+    <button id="speechRate" aria-label="Vitesse">1 ×</button>
+    <button id="speechStop" aria-label="Arrêter la lecture">✕</button>
   </div>
   <div class="status">
     <button id="progress" aria-label="Aller à une page">
@@ -194,6 +203,8 @@
     </div>
     <label class="toggle"><input id="cropToggle" type="checkbox"> Recadrer les marges</label>
     <label class="toggle"><input id="awakeToggle" type="checkbox"> Garder l’écran allumé</label>
+    <label id="voiceRow" hidden>Voix de lecture <select id="voice"></select></label>
+    <button id="scanBook" type="button" class="secondary">Reconnaître le texte du livre (pages scannées)</button>
     <button id="info" type="button" class="secondary">Mesures de l’appareil</button>
     <button class="secondary">Fermer</button>
   </form>

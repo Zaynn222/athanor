@@ -210,3 +210,18 @@ span.swatch:empty { display: inline-block; }
 .mark .swatch { display: flex; align-items: center; justify-content: center; }
 #signs { display: flex; flex-wrap: wrap; gap: 6px; }
 .sign { width: 44px; height: 44px; border: 1px solid var(--argent); border-radius: 8px; font-size: 22px; }
+
+#scanBanner, #speechBar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; background: #14203F; }
+#scanBanner { border-bottom: 1px solid var(--argent); }
+#scanText { flex: 1 1 130px; font-size: 14px; }
+#scanBanner button, #speechBar button { min-width: 48px; min-height: 44px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--argent); font-weight: 600; }
+#scanPage { background: var(--rouge); }
+#speechBar { justify-content: center; gap: 10px; border-top: 1px solid var(--argent); }
+#speechPlay { background: var(--rouge); min-width: 72px; }
+.marks .spoken { position: absolute; background: rgba(70, 130, 220, 0.3); border-bottom: 2px solid #1D4FBF; }
+#voiceRow select { max-width: 100%; min-height: 44px; }
+@media (max-width: 420px) {
+  #scanBanner { flex-wrap: nowrap; gap: 4px; }
+  #scanText { flex: 1 1 0; min-width: 0; font-size: 13px; }
+  #scanBanner button { min-width: 44px; padding: 4px 8px; font-size: 13px; }
+}

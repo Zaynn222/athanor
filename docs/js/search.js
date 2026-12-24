@@ -1,10 +1,11 @@
 // Recherche dans le livre ouvert.
 import { $, el } from './dom.js';
 import { normalize, foldQuery, positions, extract } from './textsearch.js';
+import { isBlank, textOfLines } from './scan.js';
 
 const MAX_PAGES = 300;
 
-export function createSearch({ viewer, goTo, repaint }) {
+export function createSearch({ viewer, goTo, repaint, recognized }) {
   let texts = new Map(); // texte des pages déjà lues
   let token = 0;
   let query = '';
@@ -46,7 +47,11 @@ export function createSearch({ viewer, goTo, repaint }) {
         try {
           const page = await doc.getPage(n);
           const content = await page.getTextContent();
-          const pieces = content.items.filter((i) => typeof i.str === 'string').map((i) => [i.str, i.hasEOL]);
+          let pieces = content.items.filter((i) => typeof i.str === 'string').map((i) => [i.str, i.hasEOL]);
+          if (isBlank(pieces.map(([s]) => s).join(''))) {
+            const lines = await recognized(n);
+            pieces = lines ? textOfLines(lines).split('\n').map((line) => [line, true]) : pieces;
+          }
           entry = { pieces, text: normalize(pieces).text };
           texts.set(n, entry);
           if (Math.abs(n - viewer.page) > 1) page.cleanup();
@@ -72,7 +77,7 @@ export function createSearch({ viewer, goTo, repaint }) {
         if (mine !== token) return;
       }
     }
-    if (empty === doc.numPages) status = 'Ce livre est fait de pages scannées, sans texte : la recherche demandera la reconnaissance de texte (étape 5).';
+    if (empty === doc.numPages) status = 'Pages scannées : ouvrez « Affichage » puis « Reconnaître le texte du livre » avant de chercher.';
     else {
       status = results.length ? `Trouvé sur ${results.length} page(s).` : 'Aucun résultat.';
       if (empty) status += ` ${empty} page(s) sans texte n’ont pas pu être fouillées.`;
@@ -143,5 +148,5 @@ export function createSearch({ viewer, goTo, repaint }) {
     repaint();
   }
 
-  return { paint, mark, reset() { texts = new Map(); clear(); } };
+  return { paint, mark, forget: (n) => texts.delete(n), reset() { texts = new Map(); clear(); } };
 }

@@ -21,7 +21,7 @@ async function run(name, device) {
   const closeDialog = (id) => page.click(`#${id} button:has-text("Fermer")`);
   const search = async (word) => {
     await page.click('#searchButton'); await page.fill('#searchInput', word); await page.press('#searchInput', 'Enter');
-    await page.waitForFunction(() => /Trouvé|Aucun|pages scannées|deux lettres|précisez/.test(document.querySelector('#searchStatus').textContent), null, { timeout: 120000 });
+    await page.waitForFunction(() => /Trouvé|Aucun|Pages scannées|deux lettres|précisez/.test(document.querySelector('#searchStatus').textContent), null, { timeout: 120000 });
     return page.textContent('#searchStatus');
   };
   const results = () => page.locator('.result strong').allTextContents();
@@ -115,7 +115,7 @@ async function run(name, device) {
 
   // Pages scannées : pas de texte à chercher.
   await page.click('#back'); await add('jpx.pdf'); await shown(1);
-  check((await search('antimoine')).includes('pages scannées'), 'livre scanné : explication claire');
+  check((await search('antimoine')).includes('Pages scannées'), 'livre scanné : explication claire');
   await closeDialog('search');
 
   // Recadrage d'un scan bruité.

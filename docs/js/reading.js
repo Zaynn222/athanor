@@ -11,6 +11,13 @@ export function createDisplay({ viewer }) {
   let idle = null;
   let asking = false;
 
+  const holders = new Set(); // voix ou reconnaissance en cours : l'écran reste allumé
+  const hold = (who, on) => {
+    if (on) holders.add(who);
+    else holders.delete(who);
+    keepAwake();
+  };
+
   const reading = () => !$('reader').hidden && document.visibilityState === 'visible';
 
   async function sleepAllowed() {
@@ -23,8 +30,8 @@ export function createDisplay({ viewer }) {
   // L'écran reste allumé pendant la lecture, et s'éteint après 10 minutes sans le toucher.
   async function keepAwake() {
     clearTimeout(idle);
-    if (!settings.awake || !reading() || !navigator.wakeLock) return sleepAllowed();
-    idle = setTimeout(sleepAllowed, 600_000);
+    if ((!settings.awake && !holders.size) || !reading() || !navigator.wakeLock) return sleepAllowed();
+    if (!holders.size) idle = setTimeout(sleepAllowed, 600_000);
     if ((lock && !lock.released) || asking) return;
     asking = true;
     try { lock = await navigator.wakeLock.request('screen'); }
@@ -54,7 +61,7 @@ export function createDisplay({ viewer }) {
   document.addEventListener('visibilitychange', keepAwake);
   for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => { if (reading()) keepAwake(); }, { passive: true });
   apply();
-  return { keepAwake };
+  return { keepAwake, hold };
 }
 
 export function createOutline({ viewer, goTo }) {

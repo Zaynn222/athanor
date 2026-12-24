@@ -13,6 +13,8 @@ import { createDisplay, createOutline } from './reading.js';
 import { createShared } from './shared.js';
 import { createEverywhere } from './everywhere.js';
 import { createEmblems, emblemUrl, isEmblem, roman } from './emblems.js';
+import { showPlanet, waxSeal, stamp } from './adornments.js';
+import { createFurnace } from './furnace.js';
 import { createGravures, gravureImage } from './gravures.js';
 import { buildDocument, hasNotes, hasShared } from './docx.js';
 import { download, today } from './download.js';
@@ -22,6 +24,7 @@ const megabytes = (bytes) => `${(bytes / 1048576).toFixed(bytes < 10485760 ? 1 :
 let book = null;     // fiche du livre ouvert
 let loading = null;  // chargement PDF.js en cours
 let openToken = 0;
+let fresh = null;  // ruban qui vient d'être posé
 let returnTo = null; // où revenir : { page } ou { page, bookId, name }
 const measures = { openMs: 0, renders: [] };
 
@@ -95,13 +98,19 @@ async function exportNotes(books, common) {
   busy(null);
 }
 const display = createDisplay({ viewer });
+const furnace = createFurnace();
+// Voix et reconnaissance gardent l'écran allumé ; la voix fait aussi baisser le feu.
+function hold(who, on) {
+  display.hold(who, on);
+  if (who === 'speech') furnace.duck(on);
+}
 const showOutline = createOutline({ viewer, goTo });
 const scan = createScan({
-  getBook: () => book, viewer, message, hold: display.hold,
+  getBook: () => book, viewer, message, hold,
   recognized: (n) => { search.forget(n); viewer.forget(n); },
 });
 const speech = createSpeech({
-  getBook: () => book, viewer, goTo, scan, message, hold: display.hold, repaint: () => annotations.paint(),
+  getBook: () => book, viewer, goTo, scan, message, hold, repaint: () => annotations.paint(),
 });
 const shared = createShared({
   getBook: () => book, viewer, goTo, openBook, ask, message, saveOpenBook: save,
@@ -130,6 +139,7 @@ async function showLibrary() {
   const books = (await store.listBooks()).sort((a, b) => (b.openedAt || b.addedAt) - (a.openedAt || a.addedAt));
   $('empty').hidden = books.length > 0;
   emblems.today();
+  showPlanet();
   await shared.load();
   $('reminder').hidden = !backupOverdue(books, shared.data);
   // Chaque livre garde sa reliure : elle dépend de son rang d'arrivée.
@@ -155,8 +165,25 @@ async function showLibrary() {
       await store.deleteBook(b.id);
       await showLibrary();
     };
-    return el('li', { className: `book ${['red', 'blue', 'ivory'][rank % 3]}` }, spine, seal, open, flask(percent, rank), remove);
+    const card = el('li', { className: `book ${['red', 'blue', 'ivory'][rank % 3]}` }, spine, seal, open);
+    if (b.finished) {
+      const wax = el('button', { type: 'button', className: 'wax', innerHTML: waxSeal() });
+      wax.setAttribute('aria-label', `Livre achevé : retirer le sceau de ${b.name}`);
+      wax.onclick = () => unseal(b.id);
+      card.append(wax);
+    } else card.append(flask(percent, rank));
+    card.append(remove);
+    return card;
   }));
+}
+
+async function unseal(id) {
+  if (!await ask('Retirer le sceau « livre achevé » ?', 'Retirer')) return;
+  const record = await store.getBook(id);
+  record.finished = null;
+  record.changedAt = Date.now();
+  await store.saveBook(record);
+  await showLibrary();
 }
 
 // La fiole se remplit avec la lecture : noir, puis blanc, puis rouge.
@@ -307,6 +334,13 @@ function goTo(page, { jump = false } = {}) {
   const target = Math.min(Math.max(1, page), book.pages);
   if (target === viewer.page) return;
   if (jump) returnTo = { page: viewer.page };
+  // Arrivé au bout en tournant les pages (pas en sautant à la fin) : le livre reçoit son sceau.
+  else if (!book.finished && target === book.pages && viewer.page === target - 1) {
+    book.finished = Date.now();
+    book.changedAt = book.finished;
+    stamp(document.querySelector('.page-area'));
+    message('Livre achevé : il reçoit son sceau de cire.');
+  }
   annotations.pageChanged();
   book.lastPage = target;
   save();
@@ -323,6 +357,7 @@ function drawRibbons(page) {
     const button = el('button', { className: 'ribbon' }, ribbonShape(mark.symbol));
     button.setAttribute('aria-label', `Ruban ${mark.name || SYMBOLS[mark.symbol].label}`);
     button.onclick = () => annotations.openList();
+    if (mark.id === fresh) button.classList.add('drop'); // il vient d'être posé
     return button;
   }));
 }
@@ -341,8 +376,11 @@ function place(symbol) {
   else book.bookmarks.push({ id: newId(), page: viewer.page, symbol, name, at: Date.now() });
   book.changedAt = Date.now();
   save();
+  fresh = same ? same.id : book.bookmarks.at(-1).id;
   drawRibbons(viewer.page);
+  fresh = null;
   $('place').close();
+  stamp(document.querySelector('.page-area'));
 }
 
 // ---------- Aller à la page, mesures ----------
@@ -462,6 +500,11 @@ new ResizeObserver(() => {
 }).observe($('stage'));
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
+
+// Revenu un autre jour : la gravure et la planète changent.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !$('library').hidden) { emblems.today(); showPlanet(); }
+});
 
 (async () => {
   if (history.state?.view === 'reader') history.replaceState(null, '');

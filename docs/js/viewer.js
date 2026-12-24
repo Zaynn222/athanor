@@ -201,6 +201,8 @@ export class Viewer {
       const sheet = await entry.promise;
       if (generation !== this.generation) return false;
       const old = this.holder.firstElementChild;
+      const turned = old && old.querySelector('.sheet')?.dataset.page !== String(wanted);
+      sheet.classList.toggle('turn', Boolean(turned)); // fondu seulement quand la page change
       this.holder.replaceChildren(sheet);
       const canvas = old?.querySelector('canvas');
       if (old && old !== sheet && ![...this.cache.values()].some((e) => e.canvas === canvas)) canvas.width = canvas.height = 0;

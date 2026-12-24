@@ -1,5 +1,6 @@
 // Fabrique un document Word (.docx) avec les notes, sans bibliothèque externe.
 import { SYMBOLS, COLORS } from './symbols.js';
+import { EMBLEMS } from './atalante.js';
 
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1;
@@ -38,16 +39,19 @@ function zip(files) {
 const clean = (s) => String(s).toWellFormed().replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-function paragraph(text, { style, italic, shade, color } = {}) {
+function paragraph(text, { style, italic, shade, color, center } = {}) {
   const props = `${italic ? '<w:i/>' : ''}${color ? `<w:color w:val="${color}"/>` : ''}${shade ? `<w:shd w:val="clear" w:color="auto" w:fill="${shade}"/>` : ''}`;
   const runs = String(text).split('\n').map((line, i) => `${i ? '<w:br/>' : ''}<w:t xml:space="preserve">${clean(line)}</w:t>`).join('');
-  return `<w:p>${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ''}<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ''}${runs}</w:r></w:p>`;
+  const layout = `${style ? `<w:pStyle w:val="${style}"/>` : ''}${center ? '<w:jc w:val="center"/>' : ''}`;
+  return `<w:p>${layout ? `<w:pPr>${layout}</w:pPr>` : ''}<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ''}${runs}</w:r></w:p>`;
 }
 
-function picture(n, width, height) {
-  const scale = Math.min(5_400_000 / width, 7_000_000 / height);
+const ornament = () => paragraph('━━━━━━━━  ❦  ━━━━━━━━', { color: 'B89A5E', center: true });
+
+function picture(n, width, height, maxWidth = 5_400_000, center = false) {
+  const scale = Math.min(maxWidth / width, 7_000_000 / height);
   const [cx, cy] = [Math.round(width * scale), Math.round(height * scale)];
-  return `<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Gravure ${n}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${n}" name="image${n}.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="img${n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+  return `<w:p>${center ? '<w:pPr><w:jc w:val="center"/></w:pPr>' : ''}<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Gravure ${n}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${n}" name="image${n}.jpg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="img${n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
 }
 
 const style = (id, name, size, color, extra = '') => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/>${extra}</w:pPr><w:rPr><w:b/><w:color w:val="${color}"/><w:sz w:val="${size}"/></w:rPr></w:style>`;
@@ -77,12 +81,43 @@ function sharedSection(shared) {
 // getImage(livre, gravure) rend l'image JPEG, ou null si elle est introuvable.
 export async function buildDocument(books, getImage, shared) {
   const media = [];
-  let body = paragraph('Athanor — mes notes', { style: 'Title' })
-    + paragraph(`Exporté le ${new Date().toLocaleDateString('fr-FR', { dateStyle: 'long' })}`, { italic: true })
+  async function add(image, maxWidth, center) {
+    const bitmap = await createImageBitmap(image);
+    media.push(new Uint8Array(await image.arrayBuffer()));
+    const xml = picture(media.length, bitmap.width, bitmap.height, maxWidth, center);
+    bitmap.close();
+    return xml;
+  }
+
+  // Une gravure d'Atalante, convertie en JPEG (Word ne lit pas le format d'origine), avec sa devise.
+  async function emblem(n, maxWidth) {
+    try {
+      const bitmap = await createImageBitmap(await (await fetch(`img/emblemes/${n}.webp`)).blob());
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [bitmap.width, bitmap.height];
+      canvas.getContext('2d').drawImage(bitmap, 0, 0);
+      bitmap.close();
+      const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+      return await add(jpeg, maxWidth, true) + paragraph(`« ${EMBLEMS[n - 1].french} »`, { italic: true, color: '4D5876', center: true });
+    } catch (error) {
+      console.warn('Gravure indisponible', error);
+      return '';
+    }
+  }
+
+  // Page de titre.
+  let body = paragraph('ATHANOR', { style: 'Title', center: true })
+    + paragraph('Lis, relis, travaille, et tu trouveras', { italic: true, color: '8E1B22', center: true })
+    + ornament()
+    + await emblem(42, 3_600_000)
+    + paragraph('Mes notes', { style: 'Heading2', center: true })
+    + paragraph(`Exporté le ${new Date().toLocaleDateString('fr-FR', { dateStyle: 'long' })}`, { italic: true, center: true })
+    + '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
     + sharedSection(shared);
 
   for (const book of books.filter(hasNotes)) {
-    body += paragraph(book.name, { style: 'Heading1' });
+    body += ornament() + paragraph(book.name, { style: 'Heading1', center: true });
+    if (book.emblem) body += await emblem(book.emblem, 2_200_000);
     if (book.notebook?.text?.trim()) body += paragraph('Carnet', { style: 'Heading2' }) + paragraph(book.notebook.text);
     const items = [
       ...(book.bookmarks || []).map((m) => ({ page: m.page, y: 0, mark: m })),
@@ -101,12 +136,8 @@ export async function buildDocument(books, getImage, shared) {
       if (g) {
         body += paragraph(g.title || 'Gravure', { style: 'Heading3' });
         const image = await getImage(book, g);
-        if (image) {
-          const bitmap = await createImageBitmap(image);
-          media.push(new Uint8Array(await image.arrayBuffer()));
-          body += picture(media.length, bitmap.width, bitmap.height);
-          bitmap.close();
-        } else body += paragraph('(image introuvable)', { italic: true });
+        if (image) body += await add(image);
+        else body += paragraph('(image introuvable)', { italic: true });
         if (g.note) body += paragraph(g.note);
       }
     }
@@ -120,7 +151,7 @@ export async function buildDocument(books, getImage, shared) {
     ['[Content_Types].xml', text('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>')],
     ['_rels/.rels', text(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/officeDocument" Target="word/document.xml"/></Relationships>`)],
     ['word/_rels/document.xml.rels', text(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="styles" Type="${rel}/styles" Target="styles.xml"/>${media.map((_, i) => `<Relationship Id="img${i + 1}" Type="${rel}/image" Target="media/image${i + 1}.jpg"/>`).join('')}</Relationships>`)],
-    ['word/styles.xml', text(`<w:styles ${w}><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="120"/></w:pPr><w:rPr><w:rFonts w:ascii="Georgia" w:hAnsi="Georgia"/><w:sz w:val="22"/><w:lang w:val="fr-FR"/></w:rPr></w:style>${style('Title', 'Title', 44, '14203F')}${style('Heading1', 'heading 1', 34, '8E1B22', '<w:outlineLvl w:val="0"/>')}${style('Heading2', 'heading 2', 26, '14203F', '<w:outlineLvl w:val="1"/>')}${style('Heading3', 'heading 3', 22, '4D5876', '<w:outlineLvl w:val="2"/>')}</w:styles>`)],
+    ['word/styles.xml', text(`<w:styles ${w}><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="120"/></w:pPr><w:rPr><w:rFonts w:ascii="Garamond" w:hAnsi="Garamond"/><w:sz w:val="22"/><w:lang w:val="fr-FR"/></w:rPr></w:style>${style('Title', 'Title', 44, '14203F')}${style('Heading1', 'heading 1', 34, '8E1B22', '<w:outlineLvl w:val="0"/>')}${style('Heading2', 'heading 2', 26, '14203F', '<w:outlineLvl w:val="1"/>')}${style('Heading3', 'heading 3', 22, '4D5876', '<w:outlineLvl w:val="2"/>')}</w:styles>`)],
     ['word/document.xml', text(`<w:document ${w} xmlns:r="${rel}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134"/></w:sectPr></w:body></w:document>`)],
     ...media.map((data, i) => [`word/media/image${i + 1}.jpg`, data]),
   ]);

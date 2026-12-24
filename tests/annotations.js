@@ -162,8 +162,8 @@ async function run(name, device) {
 }
 
 // Mise à jour depuis une version précédente : livres et repères doivent survivre.
-// BASE = commit de l'ancienne version (par défaut, celle de l'étape 2).
-const BASE = process.env.BASE || '4e25592';
+// BASE = commit de l'ancienne version (par défaut, celle de l'étape 3).
+const BASE = process.env.BASE || '1bb3ff9';
 async function upgrade() {
   console.log(`\n=== mise à jour depuis ${BASE} ===`);
   const { execSync } = require('child_process');
@@ -191,7 +191,7 @@ async function upgrade() {
     page = await s.context.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(URL_);
-    check(await page.locator('#cabinetButton').count() === 1, 'la nouvelle version s’installe après réouverture');
+    check(await page.locator('#glossaryButton').count() === 1, 'la nouvelle version s’installe après réouverture');
     await page.click('.book-open');
     await page.waitForSelector('.textLayer span', { state: 'attached' });
     check((await page.textContent('#position')).startsWith('Page 12 ') && await page.locator('#ribbons .ribbon').count() === 1, 'livre, page et ruban conservés');

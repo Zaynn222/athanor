@@ -1,6 +1,6 @@
 // Recherche dans le livre ouvert.
 import { $, el } from './dom.js';
-import { normalize, foldQuery, positions } from './textsearch.js';
+import { normalize, foldQuery, positions, extract } from './textsearch.js';
 
 const MAX_PAGES = 300;
 
@@ -28,19 +28,6 @@ export function createSearch({ viewer, goTo, repaint }) {
       repaint();
     };
     return el('li', {}, button);
-  }
-
-  function extract(pieces, needle) {
-    const { text, map } = normalize(pieces, true);
-    const found = positions(text, needle);
-    const original = pieces.map(([s, eol]) => (eol ? `${s} ` : s));
-    const starts = [0];
-    for (const s of original) starts.push(starts.at(-1) + s.length);
-    const joined = original.join('');
-    const at = ([piece, offset]) => starts[piece] + offset;
-    const a = at(map[found[0]]);
-    const b = at(map[found[0] + needle.length - 1]) + 1;
-    return { count: found.length, before: joined.slice(Math.max(0, a - 45), a), match: joined.slice(a, b), after: joined.slice(b, b + 60) };
   }
 
   async function run() {
@@ -147,5 +134,14 @@ export function createSearch({ viewer, goTo, repaint }) {
   $('clearSearch').onclick = clear;
   $('searchClear').onclick = clear;
 
-  return { paint, reset() { texts = new Map(); clear(); } };
+  // Met en évidence sur les pages un mot venu de la recherche dans tous les livres.
+  function mark(word) {
+    query = word;
+    $('searchInput').value = word;
+    status = '';
+    show();
+    repaint();
+  }
+
+  return { paint, mark, reset() { texts = new Map(); clear(); } };
 }

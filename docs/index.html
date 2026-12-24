@@ -27,6 +27,12 @@
       <button id="restore" class="secondary">Restaurer</button>
     </div>
     <input id="backupFile" type="file" accept="application/json,.json" hidden>
+    <h4>Entre mes livres</h4>
+    <div class="actions">
+      <button id="everywhereButton" class="secondary">Rechercher partout</button>
+      <button id="generalButton" class="secondary">Carnet général</button>
+      <button id="glossaryButton" class="secondary">Glossaire</button>
+    </div>
     <div class="actions">
       <button id="cabinetButton" class="secondary">Cabinet des gravures</button>
       <button id="exportAll" class="secondary">Exporter mes notes</button>
@@ -59,12 +65,14 @@
       <button id="undo" type="button" aria-label="Annuler le dernier trait">↶</button>
     </div>
   </div>
+  <div id="linkBanner" hidden><span id="linkFrom"></span><button id="linkHere">Lier ici</button><button id="linkCancel">Annuler</button></div>
   <div class="page-area">
     <div id="stage"><div id="holder"></div></div>
     <div id="ribbons"></div>
     <div id="colorBar" hidden><div id="colors"></div><button id="addNote">+ Note</button></div>
     <p id="pageError" role="alert" hidden></p>
     <button id="return" hidden></button>
+    <button id="linkBadge" hidden></button>
     <div id="searchChip" hidden><button id="searchAgain"></button><button id="searchClear" aria-label="Effacer la recherche">✕</button></div>
   </div>
   <div class="status">
@@ -102,6 +110,7 @@
     <div id="tagFilters" class="chips"></div>
     <p id="noMarks">Rien à afficher ici pour le moment.</p>
     <ul id="markList"></ul>
+    <button id="linkStart" type="button" class="secondary">Créer un lien depuis cette page</button>
     <button id="exportBook" type="button" class="secondary">Exporter ces notes en document</button>
     <button class="secondary">Fermer</button>
   </form>
@@ -118,6 +127,10 @@
     <div class="new-tag">
       <input id="newTag" type="text" maxlength="30" placeholder="Nouvelle étiquette" aria-label="Nouvelle étiquette" autocomplete="off">
       <button id="addTag" type="button" class="secondary">Ajouter</button>
+    </div>
+    <div class="actions">
+      <button id="editLink" type="button" class="secondary">Lier à un passage</button>
+      <button id="editTerm" type="button" class="secondary">Au glossaire</button>
     </div>
     <div class="actions">
       <button class="primary">Fermer</button>
@@ -156,9 +169,13 @@
   </form>
 </dialog>
 
-<dialog id="notebook" aria-label="Carnet du livre">
+<dialog id="notebook" aria-labelledby="notebookTitle">
   <form method="dialog">
-    <h3>Carnet de ce livre</h3>
+    <h3 id="notebookTitle"></h3>
+    <div id="notebookTabs" class="chips">
+      <button type="button" class="chip" data-tab="livre">Ce livre</button>
+      <button type="button" class="chip" data-tab="general">Général</button>
+    </div>
     <textarea id="notebookText" maxlength="500000" placeholder="Impressions, idées, questions…" aria-label="Carnet"></textarea>
     <div class="actions">
       <button id="stamp" type="button" class="secondary"></button>
@@ -210,6 +227,53 @@
       <button id="gravurePage" type="button" class="secondary">Voir la page</button>
       <button id="gravureRemove" type="button" class="secondary">Effacer</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="everywhere" aria-label="Rechercher partout">
+  <form method="dialog" novalidate>
+    <h3>Rechercher partout</h3>
+    <div class="new-tag">
+      <input id="allInput" type="search" maxlength="100" placeholder="Dans les livres et les notes" aria-label="Texte à chercher" autocomplete="off" enterkeyhint="search">
+      <button id="allRun" type="button" class="primary">Chercher</button>
+    </div>
+    <p id="allStatus" role="status"></p>
+    <div id="allResults"></div>
+    <button class="secondary">Fermer</button>
+  </form>
+</dialog>
+
+<dialog id="glossary" aria-label="Glossaire">
+  <form method="dialog" novalidate>
+    <h3>Glossaire</h3>
+    <input id="termFilter" type="search" placeholder="Filtrer" aria-label="Filtrer le glossaire" autocomplete="off">
+    <p id="noTerms">Aucun terme à afficher.</p>
+    <ul id="termList"></ul>
+    <div class="actions">
+      <button id="newTerm" type="button" class="primary">Nouveau terme</button>
+      <button class="secondary">Fermer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="term" aria-label="Terme du glossaire">
+  <form method="dialog">
+    <input id="termName" type="text" maxlength="80" placeholder="Terme ou symbole" aria-label="Terme" autocomplete="off">
+    <textarea id="termDefinition" rows="5" maxlength="5000" placeholder="Ce que j’en comprends…" aria-label="Définition"></textarea>
+    <div id="signs" role="group" aria-label="Insérer un symbole"></div>
+    <button id="termPassages" type="button" class="secondary">Voir les passages dans mes livres</button>
+    <div class="actions">
+      <button class="primary">Fermer</button>
+      <button id="termRemove" type="button" class="secondary">Effacer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="links" aria-label="Liens de cette page">
+  <form method="dialog">
+    <h3>Liens de cette page</h3>
+    <ul id="linkList"></ul>
+    <button class="secondary">Fermer</button>
   </form>
 </dialog>
 

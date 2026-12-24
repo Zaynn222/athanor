@@ -11,7 +11,7 @@ export function ribbonShape(symbol) {
   return el('span', { className: 'ribbon-shape', style: `background:${s.color}`, innerHTML: icon(s.path, 24) });
 }
 
-export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate, gravures, exportNotes }) {
+export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate, gravures, exportNotes, shared }) {
   let pending = null;   // passage choisi, en attente d'une couleur
   let editing = null;   // surlignage ouvert dans la fenêtre
   let mode = null;        // null (lecture), 'zone', 'dessin' ou 'gravure'
@@ -299,6 +299,7 @@ export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate, 
       if (!knownTags.some((k) => same(k, tag))) knownTags.push(tag);
     }
     $('editTitle').textContent = `Page ${h.page}`;
+    $('editTerm').hidden = !h.text || h.text.length > 80;
     $('note').value = h.note;
     $('newTag').value = '';
     drawEditor();
@@ -368,6 +369,17 @@ export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate, 
     changed();
     paint();
   };
+  $('linkStart').onclick = () => { $('marks').close(); shared.startLink(); };
+  $('editLink').onclick = () => {
+    const label = editing.text || editing.note;
+    $('editor').close();
+    shared.startLink(label);
+  };
+  $('editTerm').onclick = () => {
+    const word = editing.text;
+    $('editor').close();
+    shared.editTerm(null, word);
+  };
   $('exportBook').onclick = () => { $('marks').close(); exportNotes(getBook()); };
 
   // ---------- Liste des repères ----------
@@ -384,7 +396,7 @@ export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate, 
     if (!book) return;
     const tags = [...new Set(book.highlights.flatMap((h) => h.tags))];
     if (tagFilter && !tags.includes(tagFilter)) tagFilter = null;
-    $('filters').replaceChildren(...[['tout', 'Tout'], ['rubans', 'Rubans'], ['surlignages', 'Surlignages'], ['notes', 'Notes'], ['gravures', 'Gravures'], ['dessins', 'Dessins']]
+    $('filters').replaceChildren(...[['tout', 'Tout'], ['rubans', 'Rubans'], ['surlignages', 'Surlignages'], ['notes', 'Notes'], ['gravures', 'Gravures'], ['dessins', 'Dessins'], ['liens', 'Liens']]
       .map(([key, label]) => chip(label, filter === key, () => { filter = key; openList(); })));
     $('tagFilters').replaceChildren(...tags.map((t) => chip(`# ${t}`, tagFilter === t, () => { tagFilter = tagFilter === t ? null : t; openList(); })));
 
@@ -397,8 +409,13 @@ export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate, 
     const items = [...marks.map((m) => ({ page: m.page, y: 0, mark: m })), ...highlights.map((h) => ({ page: h.page, y: h.rects[0][1], h })),
       ...engravings.map((g) => ({ page: g.page, y: g.rect[1], g })), ...drawn.map((page) => ({ page, y: 1, drawing: true }))]
       .sort((a, b) => a.page - b.page || a.y - b.y);
-    $('noMarks').hidden = items.length > 0;
-    $('markList').replaceChildren(...items.map(row));
+    const links = pick('liens') ? shared.linksOfBook(book).sort((a, b) => a.from.page - b.from.page) : [];
+    $('noMarks').hidden = items.length + links.length > 0;
+    $('markList').replaceChildren(...items.map(row), ...links.map(({ link, from, to }) => {
+      const line = shared.linkRow(link, to, openList);
+      line.querySelector('.mark-text').prepend(el('span', { textContent: `Depuis la page ${from.page}` }));
+      return line;
+    }));
     if (!$('marks').open) $('marks').showModal();
   }
 

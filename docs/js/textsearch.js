@@ -37,3 +37,17 @@ export function positions(text, needle) {
   for (let i = text.indexOf(needle); needle && i >= 0; i = text.indexOf(needle, i + needle.length)) found.push(i);
   return found;
 }
+
+// Premier passage trouvé, avec un peu de texte autour, dans son écriture d'origine.
+export function extract(pieces, needle) {
+  const { text, map } = normalize(pieces, true);
+  const found = positions(text, needle);
+  const original = pieces.map(([s, eol]) => (eol ? `${s} ` : s));
+  const starts = [0];
+  for (const s of original) starts.push(starts.at(-1) + s.length);
+  const joined = original.join('');
+  const at = ([piece, offset]) => starts[piece] + offset;
+  const a = at(map[found[0]]);
+  const b = at(map[found[0] + needle.length - 1]) + 1;
+  return { count: found.length, before: joined.slice(Math.max(0, a - 45), a), match: joined.slice(a, b), after: joined.slice(b, b + 60) };
+}

@@ -54,11 +54,32 @@ const style = (id, name, size, color, extra = '') => `<w:style w:type="paragraph
 
 export const hasNotes = (b) => Boolean(b.bookmarks?.length || b.highlights?.length || b.gravures?.length || b.notebook?.text?.trim());
 
+export const hasShared = (s) => Boolean(s && (s.notebook.text.trim() || s.terms.length || s.links.length));
+
+function sharedSection(shared) {
+  if (!hasShared(shared)) return '';
+  let body = paragraph('Entre mes livres', { style: 'Heading1' });
+  if (shared.notebook.text.trim()) body += paragraph('Carnet général', { style: 'Heading2' }) + paragraph(shared.notebook.text);
+  if (shared.terms.length) {
+    body += paragraph('Glossaire', { style: 'Heading2' });
+    for (const t of [...shared.terms].sort((a, b) => a.term.localeCompare(b.term, 'fr'))) {
+      body += paragraph(t.term, { style: 'Heading3' }) + (t.definition ? paragraph(t.definition) : '');
+    }
+  }
+  if (shared.links.length) {
+    body += paragraph('Liens entre passages', { style: 'Heading2' });
+    const end = (e) => `${e.name}, page ${e.page}${e.label ? ` (« ${e.label} »)` : ''}`;
+    for (const l of shared.links) body += paragraph(`${end(l.a)}  ⇄  ${end(l.b)}${l.note ? `\n${l.note}` : ''}`);
+  }
+  return body;
+}
+
 // getImage(livre, gravure) rend l'image JPEG, ou null si elle est introuvable.
-export async function buildDocument(books, getImage) {
+export async function buildDocument(books, getImage, shared) {
   const media = [];
   let body = paragraph('Athanor — mes notes', { style: 'Title' })
-    + paragraph(`Exporté le ${new Date().toLocaleDateString('fr-FR', { dateStyle: 'long' })}`, { italic: true });
+    + paragraph(`Exporté le ${new Date().toLocaleDateString('fr-FR', { dateStyle: 'long' })}`, { italic: true })
+    + sharedSection(shared);
 
   for (const book of books.filter(hasNotes)) {
     body += paragraph(book.name, { style: 'Heading1' });

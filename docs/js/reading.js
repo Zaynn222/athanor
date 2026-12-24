@@ -1,4 +1,4 @@
-// Confort de lecture : apparence, écran allumé, sommaire et carnet du livre.
+// Confort de lecture : apparence, écran allumé et sommaire.
 import { $, el } from './dom.js';
 
 const settings = { theme: 'clair', crop: false, awake: true };
@@ -97,31 +97,5 @@ export function createOutline({ viewer, goTo }) {
       button.onclick = () => { $('goto').close(); goTo(page, { jump: true }); };
       $('outline').append(el('li', {}, button));
     }
-  };
-}
-
-export function createNotebook({ getBook, save, viewer }) {
-  $('notebookButton').onclick = () => {
-    const book = getBook();
-    if (!book) return;
-    $('notebookText').value = book.notebook?.text || '';
-    $('stamp').textContent = `Insérer p. ${viewer.page}`;
-    $('notebook').showModal();
-  };
-  const store = () => {
-    const book = getBook();
-    if (!book) return;
-    book.notebook = { text: $('notebookText').value, updatedAt: Date.now() };
-    book.changedAt = Date.now();
-    save();
-  };
-  // Chaque frappe est enregistrée.
-  $('notebookText').oninput = store;
-  $('stamp').onclick = () => {
-    const area = $('notebookText');
-    const before = area.value.slice(0, area.selectionStart);
-    area.setRangeText(`${before && !before.endsWith('\n') ? '\n' : ''}[p. ${viewer.page}] `, area.selectionStart, area.selectionEnd, 'end');
-    area.focus();
-    store();
   };
 }

@@ -195,3 +195,18 @@ body[data-theme=nuit] .ink { filter: invert(0.92) hue-rotate(180deg); }
   #inks { gap: 2px; }
   #inks .dot { width: 40px; height: 40px; }
 }
+
+.shelf h4 { margin: 8px 0 -6px; font: 700 24px 'Cormorant', serif; }
+.shelf > * { flex: none; }
+#linkBanner { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; background: #14203F; border-bottom: 1px solid var(--argent); }
+#linkFrom { flex: 1 1 160px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 14px; }
+#linkBanner button { min-height: 44px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--argent); font-weight: 600; }
+#linkHere { background: var(--rouge); }
+#linkBadge { position: absolute; right: 16px; bottom: 12px; min-width: 56px; min-height: 48px; padding: 8px 14px; border-radius: 24px; background: #14203F; border: 1px solid var(--argent-clair); box-shadow: 0 4px 14px rgba(0,0,0,0.4); font-weight: 700; }
+#linkList, #allResults, #termList { display: flex; flex-direction: column; }
+.link input { width: 100%; min-height: 44px; padding: 6px 12px; border: 1px solid var(--argent); border-radius: 10px; background: #fff; }
+.link { margin-bottom: 12px; }
+span.swatch:empty { display: inline-block; }
+.mark .swatch { display: flex; align-items: center; justify-content: center; }
+#signs { display: flex; flex-wrap: wrap; gap: 6px; }
+.sign { width: 44px; height: 44px; border: 1px solid var(--argent); border-radius: 8px; font-size: 22px; }

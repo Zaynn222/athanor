@@ -25,9 +25,12 @@ async function run(mode, action) {
 }
 
 const everything = () => run('readonly', (s) => s.getAll());
-export const listBooks = async () => (await everything()).filter((b) => !b.pending);
+export const listBooks = async () => (await everything()).filter((b) => !b.pending && !b.kind);
 // Annotations restaurées dont le PDF n'a pas encore été ajouté.
 export const listPending = async () => (await everything()).filter((b) => b.pending);
+// Carnet général, glossaire et liens : une seule fiche à part.
+export const getShared = () => getBook('commun');
+export const saveShared = (shared) => saveBook({ ...shared, id: 'commun', kind: 'commun' });
 export const deleteRecord = (id) => run('readwrite', (s) => s.delete(id));
 export const getBook = (id) => run('readonly', (s) => s.get(id));
 export const saveBook = (book) => run('readwrite', (s) => s.put(book));
@@ -87,6 +90,7 @@ export async function removeFile(id) {
 export async function deleteBook(id) {
   const book = await getBook(id);
   for (const gravure of book?.gravures || []) await removeImage(gravure.id);
+  await removeText(id);
   await run('readwrite', (s) => s.delete(id));
   await removeFile(id);
 }
@@ -100,4 +104,25 @@ export async function cleanOrphans() {
     const { lastModified } = await handle.getFile().catch(() => ({ lastModified: Date.now() }));
     if (Date.now() - lastModified > 3600_000) await dir.removeEntry(name).catch(() => {});
   }
+}
+
+// Texte des livres, gardé pour que la recherche suivante soit rapide.
+export async function readText(id) {
+  try {
+    const dir = await folder('textes');
+    return JSON.parse(await (await (await dir.getFileHandle(`${id}.json`)).getFile()).text());
+  } catch {
+    return null; // absent ou abîmé : il sera relu dans le PDF
+  }
+}
+
+export async function writeText(id, data) {
+  const handle = await (await folder('textes')).getFileHandle(`${id}.json`, { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(JSON.stringify(data));
+  await writable.close();
+}
+
+export async function removeText(id) {
+  await (await folder('textes')).removeEntry(`${id}.json`).catch(() => {});
 }

@@ -7,9 +7,11 @@ import { $, el, newId } from './dom.js';
 import { createAnnotations, ribbonShape } from './annotations.js';
 import { exportBackup, importBackup, adopt, backupOverdue } from './backup.js';
 import { createSearch } from './search.js';
-import { createDisplay, createOutline, createNotebook } from './reading.js';
+import { createDisplay, createOutline } from './reading.js';
+import { createShared } from './shared.js';
+import { createEverywhere } from './everywhere.js';
 import { createGravures, gravureImage } from './gravures.js';
-import { buildDocument, hasNotes } from './docx.js';
+import { buildDocument, hasNotes, hasShared } from './docx.js';
 import { download, today } from './download.js';
 
 const megabytes = (bytes) => `${(bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0)} Mo`;
@@ -17,7 +19,7 @@ const megabytes = (bytes) => `${(bytes / 1048576).toFixed(bytes < 10485760 ? 1 :
 let book = null;     // fiche du livre ouvert
 let loading = null;  // chargement PDF.js en cours
 let openToken = 0;
-let returnPage = null;
+let returnTo = null; // où revenir : { page } ou { page, bookId, name }
 const measures = { openMs: 0, renders: [] };
 
 const viewer = new Viewer($('stage'), $('holder'), {
@@ -63,15 +65,19 @@ const gravures = createGravures({
 });
 const annotations = createAnnotations({
   getBook: () => book, save, viewer, goTo, ask, gravures, exportNotes: (one) => exportNotes([one]),
+  shared: {
+    startLink: (label) => shared.startLink(label), editTerm: (t, word) => shared.editTerm(t, word),
+    linksOfBook: (b) => shared.linksOfBook(b), linkRow: (...args) => shared.linkRow(...args),
+  },
   decorate: (sheet) => search.paint(sheet),
 });
 viewer.repaint = () => annotations.paint();
 
-async function exportNotes(books) {
-  if (!books.some(hasNotes)) return message('Il n’y a pas encore de notes à exporter.');
+async function exportNotes(books, common) {
+  if (!books.some(hasNotes) && !hasShared(common)) return message('Il n’y a pas encore de notes à exporter.');
   busy('Préparation du document…');
   try {
-    const blob = await buildDocument(books, (b, g) => gravureImage(b, g, book?.id === b.id ? viewer.doc : null));
+    const blob = await buildDocument(books, (b, g) => gravureImage(b, g, book?.id === b.id ? viewer.doc : null), common);
     const name = books.length === 1 ? books[0].name.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 60) : 'mes-livres';
     download(blob, `athanor-notes-${name}-${today()}.docx`);
     message('Document créé, dans vos Téléchargements.');
@@ -83,7 +89,15 @@ async function exportNotes(books) {
 }
 const display = createDisplay({ viewer });
 const showOutline = createOutline({ viewer, goTo });
-createNotebook({ getBook: () => book, save, viewer });
+const shared = createShared({
+  getBook: () => book, viewer, goTo, openBook, ask, message, saveOpenBook: save,
+  searchAll: (word) => everywhere.open(word),
+  setReturn: (back) => { returnTo = back; updateChrome(viewer.page); },
+});
+const everywhere = createEverywhere({
+  openBook, getShared: () => shared.data, mark: (word) => search.mark(word), gravures,
+  openNotebook: (which) => shared.openNotebook(which), editTerm: (t) => shared.editTerm(t), follow: (end) => shared.follow(end),
+});
 viewer.decorate = () => drawRibbons(viewer.page);
 
 // ---------- Bibliothèque ----------
@@ -91,7 +105,8 @@ viewer.decorate = () => drawRibbons(viewer.page);
 async function showLibrary() {
   const books = (await store.listBooks()).sort((a, b) => (b.openedAt || b.addedAt) - (a.openedAt || a.addedAt));
   $('empty').hidden = books.length > 0;
-  $('reminder').hidden = !backupOverdue(books);
+  await shared.load();
+  $('reminder').hidden = !backupOverdue(books, shared.data);
   $('books').replaceChildren(...books.map((b) => {
     const percent = b.pages > 1 ? Math.round(((b.lastPage - 1) / (b.pages - 1)) * 100) : 100;
     const count = (b.bookmarks?.length || 0) + (b.highlights?.length || 0) + (b.gravures?.length || 0);
@@ -166,13 +181,15 @@ async function openBook(id, startPage) {
   const record = await store.getBook(id);
   if (!record) return;
   if (startPage) record.lastPage = Math.min(startPage, record.pages);
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+  annotations.reset();
+  viewer.close(); // on peut venir d'un autre livre ouvert, en suivant un lien
   book = record;
   book.bookmarks ??= [];
   book.highlights ??= []; // livres ajoutés avec une version précédente
   book.drawings ??= [];
   book.gravures ??= [];
-  annotations.reset();
-  returnPage = null;
+  returnTo = null;
   measures.renders = [];
   $('library').hidden = true;
   $('reader').hidden = false;
@@ -220,6 +237,7 @@ function closeBook() {
   busy(null);
   $('reader').hidden = true;
   $('library').hidden = false;
+  shared.drawBanner();
   display.keepAwake();
   showLibrary();
 }
@@ -232,22 +250,25 @@ function updateChrome(page) {
   $('marker').style.left = `${ratio * 100}%`;
   $('previous').disabled = page <= 1;
   $('next').disabled = page >= book.pages;
-  $('return').hidden = returnPage === null || returnPage === page;
-  $('return').textContent = `↩ Revenir page ${returnPage}`;
+  $('return').hidden = !returnTo || (!returnTo.bookId && returnTo.page === page);
+  $('return').textContent = returnTo ? `↩ ${returnTo.name ? `${returnTo.name}, p. ${returnTo.page}` : `Revenir page ${returnTo.page}`}` : '';
   $('stage').classList.toggle('with-return', !$('return').hidden);
   drawRibbons(page);
+  shared.pageChanged();
+  shared.drawBanner();
 }
 
 function goTo(page, { jump = false } = {}) {
   if (!book || !viewer.doc) return;
   const target = Math.min(Math.max(1, page), book.pages);
   if (target === viewer.page) return;
-  if (jump) returnPage = viewer.page;
+  if (jump) returnTo = { page: viewer.page };
   annotations.pageChanged();
   book.lastPage = target;
   save();
   updateChrome(target);
   viewer.show(target);
+  shared.pageChanged(); // après le changement de page
 }
 
 // ---------- Rubans ----------
@@ -324,7 +345,7 @@ $('next').onclick = () => goTo(viewer.page + 1);
 $('mark').onclick = openPlace;
 $('myMarks').onclick = () => annotations.openList();
 $('cabinetButton').onclick = () => gravures.gallery();
-$('exportAll').onclick = async () => exportNotes(await store.listBooks());
+$('exportAll').onclick = async () => exportNotes(await store.listBooks(), shared.data);
 $('backup').onclick = async () => {
   try {
     const name = await exportBackup();
@@ -351,7 +372,12 @@ $('backupFile').onchange = async (event) => {
 };
 $('gotoButton').onclick = openGoTo;
 $('progress').onclick = openGoTo;
-$('return').onclick = () => { const p = returnPage; returnPage = null; goTo(p); };
+$('return').onclick = async () => {
+  const back = returnTo;
+  returnTo = null;
+  if (!back.bookId) return goTo(back.page);
+  await openBook(back.bookId, back.page);
+};
 $('info').onclick = openMeasures;
 // « Entrée » sur le clavier range le clavier au lieu de fermer la fenêtre sans poser le ruban.
 $('markName').onkeydown = (event) => {

@@ -43,6 +43,50 @@ function gravure(g) {
   return { id: fileId(g.id), page: g.page, rect: g.rect, title: text(g.title, 120), note: text(g.note, 20000), at: time(g.at), updatedAt: time(g.updatedAt) };
 }
 
+function end(e) {
+  if (!e || typeof e.fileName !== 'string' || !Number.isFinite(e.size) || !integer(e.page)) return null;
+  return { fileName: text(e.fileName, 300), size: e.size, pages: integer(e.pages, 1), name: text(e.name, 300), page: e.page, label: text(e.label, 120) };
+}
+
+// Carnet général, glossaire et liens.
+export function sharedRecord(s) {
+  return {
+    notebook: { text: text(s?.notebook?.text, 500000), updatedAt: time(s?.notebook?.updatedAt) },
+    terms: list(s?.terms).map((t) => t && text(t.term, 80).trim() ? { id: identifier(t.id), term: text(t.term, 80).trim(), definition: text(t.definition, 5000), at: time(t.at), updatedAt: time(t.updatedAt) } : null).filter(Boolean),
+    links: list(s?.links).map((l) => {
+      const a = end(l?.a);
+      const b = end(l?.b);
+      return a && b ? { id: identifier(l.id), a, b, note: text(l.note, 500), at: time(l.at), updatedAt: time(l.updatedAt) } : null;
+    }).filter(Boolean),
+    changedAt: time(s?.changedAt),
+  };
+}
+
+const hasShared = (s) => Boolean(s.notebook.text || s.terms.length || s.links.length);
+
+// Deux carnets différents sont gardés tous les deux.
+function mergeNotebook(target, source) {
+  const mine = target.notebook?.text || '';
+  const theirs = source.notebook?.text || '';
+  if (!theirs || mine.includes(theirs)) return 0;
+  const joined = !mine || theirs.includes(mine) ? theirs : `${mine}\n\n— Restauré d’une sauvegarde —\n${theirs}`;
+  target.notebook = { text: joined, updatedAt: Date.now() };
+  return 1;
+}
+
+function mergeItems(target, source, keys) {
+  let changes = 0;
+  for (const key of keys) {
+    target[key] ??= [];
+    for (const item of source[key]) {
+      const i = target[key].findIndex((x) => x.id === item.id);
+      if (i < 0) { target[key].push(item); changes++; }
+      else if ((item.updatedAt || 0) > (target[key][i].updatedAt || 0)) { target[key][i] = item; changes++; }
+    }
+  }
+  return changes;
+}
+
 function record(b) {
   if (!b || typeof b.fileName !== 'string' || !Number.isFinite(b.size)) return null;
   return {
@@ -60,30 +104,14 @@ export const sameBook = (a, b) => a.size === b.size && (a.fileName === b.fileNam
 
 // Ajoute ce qui manque et garde la version la plus récente : rien n'est effacé.
 export function merge(target, source) {
-  let changes = 0;
-  for (const key of ['bookmarks', 'highlights', 'drawings', 'gravures']) {
-    target[key] ??= [];
-    for (const item of source[key]) {
-      const i = target[key].findIndex((x) => x.id === item.id);
-      if (i < 0) { target[key].push(item); changes++; }
-      else if ((item.updatedAt || 0) > (target[key][i].updatedAt || 0)) { target[key][i] = item; changes++; }
-    }
-  }
-  // Carnet : si les deux textes diffèrent, on les garde tous les deux.
-  const mine = target.notebook?.text || '';
-  const theirs = source.notebook?.text || '';
-  if (theirs && !mine.includes(theirs)) {
-    const joined = !mine || theirs.includes(mine) ? theirs : `${mine}\n\n— Restauré d’une sauvegarde —\n${theirs}`;
-    target.notebook = { text: joined, updatedAt: Date.now() };
-    changes++;
-  }
+  let changes = mergeItems(target, source, ['bookmarks', 'highlights', 'drawings', 'gravures']) + mergeNotebook(target, source);
   if ((target.lastPage || 1) === 1) target.lastPage = Math.min(source.lastPage, target.pages);
   return changes;
 }
 
 export async function exportBackup() {
   const all = [...await store.listBooks(), ...await store.listPending()];
-  const data = { app: 'athanor', version: 1, exportedAt: new Date().toISOString(), books: all.map(record).filter(Boolean) };
+  const data = { app: 'athanor', version: 1, exportedAt: new Date().toISOString(), books: all.map(record).filter(Boolean), shared: sharedRecord(await store.getShared()) };
   const name = `athanor-sauvegarde-${today()}.json`;
   download(new Blob([JSON.stringify(data)], { type: 'application/json' }), name);
   localStorage.setItem('lastBackup', String(Date.now()));
@@ -103,12 +131,19 @@ export async function importBackup(file) {
       merge(found, source);
       await store.saveBook(found);
       result.restored++;
-    } else if (source.bookmarks.length || source.highlights.length || source.drawings.length || source.gravures.length || source.notebook.text) {
+    } else if (source.bookmarks.length || source.highlights.length || source.drawings.length || source.gravures.length || source.notebook.text || source.lastPage > 1) {
       const waiting = pending.find((b) => sameBook(b, source));
       if (waiting) { merge(waiting, source); await store.saveBook(waiting); }
       else await store.saveBook({ ...source, id: `attente:${newId()}`, pending: true });
       result.waiting++;
     }
+  }
+  const shared = sharedRecord(await store.getShared());
+  const incoming = sharedRecord(data.shared);
+  if (hasShared(incoming)) {
+    mergeItems(shared, incoming, ['terms', 'links']);
+    mergeNotebook(shared, incoming);
+    await store.saveShared(shared);
   }
   return result;
 }
@@ -123,8 +158,8 @@ export async function adopt(book) {
   }
 }
 
-export function backupOverdue(books) {
+export function backupOverdue(books, shared) {
   const last = Number(localStorage.getItem('lastBackup')) || 0;
-  const changed = books.some((b) => (b.changedAt || 0) > last);
+  const changed = [...books, shared || {}].some((b) => (b.changedAt || 0) > last);
   return changed && Date.now() - last > 7 * 86400_000;
 }

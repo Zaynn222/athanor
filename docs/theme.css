@@ -1,0 +1,151 @@
+/* Habillage « vieux traité » : écritures, cadres, ornements et les trois ambiances.
+   La disposition reste dans app.css. */
+@font-face { font-family: 'Cinzel'; src: url(fonts/cinzel-latin-500-normal.woff2) format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Cinzel'; src: url(fonts/cinzel-latin-700-normal.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Garamond'; src: url(fonts/eb-garamond-latin-400-normal.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'Garamond'; src: url(fonts/eb-garamond-latin-400-italic.woff2) format('woff2'); font-style: italic; font-display: swap; }
+@font-face { font-family: 'Garamond'; src: url(fonts/eb-garamond-latin-600-normal.woff2) format('woff2'); font-weight: 600 700; font-display: swap; }
+
+body[data-mood=noir] { --bg: #0B1026; --bg2: #161F45; --panel: #111834; --ink: #EFE6D2; --soft: #B9BFD0; --metal: #9AA3B5; --title: #F6EEDC; --seal: #C0303A; }
+body[data-mood=blanc] { --bg: #EFE6D0; --bg2: #F8F1DF; --panel: #E4D8BC; --ink: #2A2438; --soft: #5E5848; --metal: #857C66; --title: #14203F; --seal: #8E1B22; }
+body[data-mood=rouge] { --bg: #3A0C12; --bg2: #5A161C; --panel: #491016; --ink: #F3E4CC; --soft: #D9C2A2; --metal: #C2A274; --title: #FBE9C6; --seal: #D8B46A; }
+body { --accent: #A31F26; --gold: #B89A5E; --paper: #F3EAD6; --paperink: #1D1A2B; background: var(--bg); color: var(--ink); font: 17px/1.4 'Garamond', serif; }
+
+h1, h2, h3, h4, dialog h3, dialog h4, .shelf h4 { font-family: 'Cinzel', serif; letter-spacing: 0.04em; }
+.heading, .heading p { color: var(--ink); }
+.heading h1 { color: var(--title); font-size: 30px; letter-spacing: 0.14em; }
+.heading h2 { color: var(--title); font-size: 19px; }
+.heading p { font-style: italic; font-size: 16px; }
+.emblem { color: var(--seal); display: flex; }
+.top { background: var(--bg); border-bottom: 4px double var(--metal); color: var(--ink); }
+
+/* Ciel étoilé et roue des sept planètes. */
+#library { background:
+  radial-gradient(1.5px 1.5px at 12% 18%, var(--metal) 99%, transparent), radial-gradient(1px 1px at 78% 26%, var(--metal) 99%, transparent),
+  radial-gradient(1.5px 1.5px at 92% 66%, var(--metal) 99%, transparent), radial-gradient(1px 1px at 7% 72%, var(--metal) 99%, transparent),
+  radial-gradient(1px 1px at 64% 92%, var(--metal) 99%, transparent), radial-gradient(1px 1px at 34% 46%, var(--metal) 99%, transparent),
+  radial-gradient(ellipse at 50% 0, var(--bg2), var(--bg) 70%); position: relative; isolation: isolate; }
+#library::before { content: ''; position: absolute; z-index: -1; right: -28vmin; bottom: -24vmin; width: 100vmin; height: 100vmin; background: url(img/roue.svg) center / contain no-repeat; opacity: 0.14; pointer-events: none; }
+
+/* Séparateur : double filet et losange. */
+.orn { display: flex; align-items: center; justify-content: center; width: 100%; height: 16px; color: var(--metal); }
+.orn::before, .orn::after { content: ''; flex: 1; height: 4px; border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; opacity: 0.6; }
+.orn::before { margin-right: 26px; }
+.orn::after { margin-left: 26px; }
+.orn { background: radial-gradient(closest-side, currentColor 98%, transparent) center / 10px 10px no-repeat; }
+
+/* Les livres, reliés. */
+.book { --cover: #7C141C; --covertext: #F1E8D4; position: relative; align-items: stretch; background: repeating-linear-gradient(115deg, rgba(255,255,255,0.03) 0 2px, transparent 2px 5px), var(--cover); color: var(--covertext); border-radius: 3px 10px 10px 3px; padding-right: 4px; box-shadow: 0 6px 14px rgba(0,0,0,0.4); }
+.book.blue { --cover: #17244D; }
+.book.ivory { --cover: #DCD0B0; --covertext: #241D2E; }
+.spine { flex: none; width: 34px; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.26); border-top: 6px double var(--gold); border-bottom: 6px double var(--gold); border-radius: 3px 0 0 3px; font: 700 13px 'Cinzel', serif; }
+.seal { flex: none; align-self: center; width: 42px; height: 42px; margin-left: 12px; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--gold); outline: 1px solid var(--gold); outline-offset: 2px; font-size: 22px; }
+.book-open { color: var(--covertext); padding: 14px 12px; gap: 2px; }
+.book-title { font: 600 20px/1.2 'Garamond', serif; }
+.book-meta { color: var(--covertext); opacity: 0.82; font-style: italic; font-size: 14px; }
+.book-progress { display: none; }
+.flask { flex: none; align-self: center; display: flex; }
+.book .icon-button { align-self: center; width: 42px; color: var(--covertext); opacity: 0.75; }
+#empty { color: var(--soft); font-style: italic; }
+
+.shelf h4 { margin: 4px 0 -8px; font-size: 18px; font-weight: 500; color: var(--title); }
+.primary, .secondary { font-family: 'Cinzel', serif; font-weight: 500; font-size: 15px; border-radius: 4px; }
+.primary { background: var(--accent); color: #FBF3DF; border: 1px solid var(--gold); outline: 1px solid var(--gold); outline-offset: 2px; }
+.secondary { border: 3px double var(--metal); }
+#library .actions { justify-content: center; }
+.medal { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 15px; line-height: 1.15; text-align: center; color: var(--ink); }
+.medal svg { width: 56px; height: 56px; padding: 15px; border-radius: 50%; border: 1px solid var(--metal); outline: 1px solid var(--metal); outline-offset: 3px; background: var(--panel); }
+.moods .chip { flex: 1; font: 500 13px 'Cinzel', serif; border-radius: 22px; }
+#library .chip { border-color: var(--metal); }
+#library .chip[aria-pressed=true] { background: var(--accent); border-color: var(--gold); color: #FBF3DF; }
+#reminder { border-color: var(--gold); color: var(--ink); font-style: italic; }
+
+/* La lecture. */
+.frame { border-radius: 1px; box-shadow: 0 0 0 1px var(--metal), 0 0 0 4px var(--bg), 0 0 0 5px var(--metal), 0 12px 30px rgba(0,0,0,0.45); }
+.bar { background: var(--bg); border-top: 4px double var(--metal); }
+.bar button { color: var(--ink); font-weight: 400; }
+.bar svg { color: var(--ink); }
+.bar button[aria-pressed=true] { background: var(--accent); color: #FBF3DF; border-radius: 4px; }
+.numbers { color: var(--soft); font-style: italic; }
+.phases { border-radius: 1px; border-color: var(--metal); font: 500 11px 'Cinzel', serif; }
+#marker { border-bottom-color: var(--ink); }
+#holder.loading:empty::after { color: var(--soft); }
+#zoneHint, #linkBanner, #scanBanner, #speechBar { background: var(--panel); color: var(--ink); border-color: var(--metal); }
+#zoneHint p { color: var(--soft); font-style: italic; }
+.tool-row button:not(.dot), #linkBanner button, #scanBanner button, #speechBar button { border-color: var(--metal); border-radius: 4px; }
+.tool-row button[aria-pressed=true]:not(.dot) { background: var(--ink); color: var(--bg); }
+#zoneDone, #scanPage, #linkHere, #speechPlay { background: var(--accent); color: #FBF3DF; }
+#speechBar button { border-radius: 50%; width: 48px; height: 48px; padding: 0; outline: 1px solid var(--metal); outline-offset: 2px; }
+#speechBar { gap: 14px; }
+#speechBar #speechPlay { min-width: 48px; }
+#return, #searchChip, #linkBadge, #colorBar { background: var(--panel); border-color: var(--metal); color: var(--ink); }
+
+/* Les fenêtres : des pages de parchemin encadrées. */
+dialog { background: var(--paper); color: var(--paperink); border: 1px solid var(--gold); border-radius: 4px; box-shadow: inset 0 0 60px rgba(139, 105, 50, 0.22), 0 0 0 4px var(--paper), 0 0 0 5px var(--gold), 0 18px 50px rgba(0,0,0,0.6); width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
+dialog h3 { color: #14203F; font-size: 23px; text-align: center; }
+dialog h3::after { content: '◆'; display: block; margin-top: 4px; font-size: 9px; letter-spacing: 0; color: var(--accent); }
+dialog h4, #shelves h4 { color: #14203F; font-size: 17px; }
+dialog input[type=text], dialog input[type=number], dialog input[type=search], dialog textarea, .link input { background: #FCF8EC; border-color: #A99C7E; border-radius: 3px; }
+.chip { border-radius: 4px; border-color: #A99C7E; }
+.chip[aria-pressed=true] { background: #14203F; color: #FBF3DF; }
+.sign { border-color: #A99C7E; }
+.mark, .result, .chapter { border-bottom-color: #CFC2A2; }
+.thumb { background: #FCF8EC; border: 3px double #A99C7E; border-radius: 2px; }
+#quote { font: italic 400 20px/1.35 'Garamond', serif; }
+#termList strong { font: 700 18px 'Cinzel', serif; }
+#termList strong::first-letter, #quote::first-letter { color: var(--accent); }
+#termList strong::first-letter { font-size: 1.6em; }
+#notebook[open] { height: calc(100dvh - 32px); }
+#pageError, #toast, #busy span { background: var(--paper); border: 1px solid var(--gold); border-radius: 4px; }
+#toast { color: var(--paperink); }
+
+/* Chargement : le dragon qui se mord la queue. */
+#busy { flex-direction: column; gap: 18px; background: rgba(5, 7, 15, 0.75); }
+#busy img { width: 150px; height: 150px; object-fit: cover; border-radius: 50%; border: 3px double var(--gold); filter: sepia(0.35); animation: ouroboros 6s linear infinite; }
+#busy span { color: var(--paperink); font-style: italic; }
+@keyframes ouroboros { to { transform: rotate(360deg); } }
+
+/* Frontispice. */
+#splash { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; text-align: center; background: radial-gradient(ellipse at 50% 0, var(--bg2), var(--bg) 70%); transition: opacity 0.35s; }
+#splash.leaving { opacity: 0; }
+#splash h1 { margin: 0; padding-left: 0.16em; font-size: clamp(36px, 9vw, 60px); letter-spacing: 0.16em; color: var(--title); }
+#splash .orn { flex: none; max-width: 320px; }
+#splash .slogan { margin: 0; font-style: italic; font-size: clamp(21px, 4.5vw, 27px); line-height: 1.25; }
+#splash figure { flex: 0 1 auto; min-height: 0; margin: 8px 0 0; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+#splash img { min-height: 0; max-width: min(70vw, 380px); max-height: 50dvh; object-fit: contain; border: 9px solid transparent; outline: 1px solid var(--metal); box-shadow: inset 0 0 0 1px var(--metal); filter: sepia(0.3); }
+#splash figcaption, #splash .skip { margin: 0; font-size: 14px; color: var(--soft); font-style: italic; }
+
+@media (max-width: 420px) {
+  .heading h1 { font-size: 25px; }
+  .heading h2 { font-size: 16px; }
+  .heading p { font-size: 14px; }
+  .spine { width: 24px; }
+  .seal { width: 34px; height: 34px; margin-left: 8px; font-size: 18px; }
+  .book-open { padding: 12px 8px; }
+  .book-title { font-size: 18px; }
+  .flask svg { width: 24px; height: 36px; }
+  .book .icon-button { width: 36px; }
+  .medal svg { width: 50px; height: 50px; padding: 13px; }
+  .medal { font-size: 13px; }
+  .moods .chip { padding: 6px 4px; font-size: 11px; }
+  #speechBar { gap: 12px; }
+}
+@media (max-height: 560px) { #splash figure, #splash .skip { display: none; } .phases, .track { display: none; } }
+@media (prefers-reduced-motion: reduce) { #busy img { animation: none; } #splash { transition: none; } }
+#empty:not([hidden]) ~ #booksTitle { display: none; }
+/* Sur la tablette, tout respire un peu plus. */
+@media (min-width: 700px) and (min-height: 700px) {
+  .heading h1 { font-size: 36px; }
+  .heading p { font-size: 18px; }
+  .shelf { max-width: 760px; }
+  .shelf h4 { font-size: 21px; }
+  .book-title { font-size: 25px; }
+  .book-meta { font-size: 16px; }
+  .book-open { padding: 20px 16px; }
+  .medal { font-size: 17px; }
+  .medal svg { width: 66px; height: 66px; padding: 18px; }
+  .primary, .secondary { font-size: 17px; }
+  .moods .chip { font-size: 15px; }
+  .shelf .toggle { font-size: 18px; }
+  .bar span { font-size: 15px; }
+}

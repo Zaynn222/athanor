@@ -1,7 +1,7 @@
 // Lecture à voix haute, phrase par phrase, avec la phrase en cours entourée sur la page.
 import { $, el } from './dom.js';
 
-const RATES = [0.8, 1, 1.2, 1.5];
+const RATES = [0.8, 1, 1.2, 1.5, 2];
 const LONGEST = 220; // Chrome coupe les phrases trop longues
 
 // Découpe le texte affiché en phrases, en gardant leur place sur la page.

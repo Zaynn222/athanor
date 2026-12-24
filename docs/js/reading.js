@@ -1,7 +1,8 @@
 // Confort de lecture : apparence, écran allumé et sommaire.
 import { $, el } from './dom.js';
 
-const settings = { theme: 'clair', crop: false, awake: true };
+const settings = { theme: 'clair', crop: false, awake: true, mood: 'noir', splash: true };
+const BARS = { noir: '#0B1026', blanc: '#E4D8BC', rouge: '#3A0C12' }; // couleur de la barre du système
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('reading') || '{}'));
 } catch { /* réglages illisibles : valeurs par défaut */ }
@@ -42,6 +43,11 @@ export function createDisplay({ viewer }) {
 
   function apply() {
     document.body.dataset.theme = settings.theme;
+    if (!BARS[settings.mood]) settings.mood = 'noir';
+    document.body.dataset.mood = settings.mood;
+    document.querySelector('meta[name=theme-color]').content = BARS[settings.mood];
+    for (const button of document.querySelectorAll('.moods button')) button.setAttribute('aria-pressed', String(button.dataset.mood === settings.mood));
+    $('splashToggle').checked = settings.splash;
     viewer.crop = settings.crop;
     for (const button of $('themes').children) button.setAttribute('aria-pressed', String(button.dataset.theme === settings.theme));
     $('cropToggle').checked = settings.crop;
@@ -54,6 +60,22 @@ export function createDisplay({ viewer }) {
     apply();
   }
 
+  // Le frontispice s'efface seul, ou dès qu'on le touche.
+  function splash() {
+    if (!settings.splash) return;
+    const cover = $('splash');
+    cover.hidden = false;
+    const leave = () => {
+      clearTimeout(timer);
+      cover.classList.add('leaving');
+      setTimeout(() => { cover.hidden = true; }, 350);
+    };
+    const timer = setTimeout(leave, 2200);
+    cover.onclick = leave;
+  }
+
+  for (const button of document.querySelectorAll('.moods button')) button.onclick = () => change({ mood: button.dataset.mood });
+  $('splashToggle').onchange = () => change({ splash: $('splashToggle').checked });
   for (const button of $('themes').children) button.onclick = () => change({ theme: button.dataset.theme });
   $('cropToggle').onchange = () => { change({ crop: $('cropToggle').checked }); if (viewer.doc) viewer.refresh(); };
   $('awakeToggle').onchange = () => { change({ awake: $('awakeToggle').checked }); keepAwake(); };
@@ -61,6 +83,7 @@ export function createDisplay({ viewer }) {
   document.addEventListener('visibilitychange', keepAwake);
   for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => { if (reading()) keepAwake(); }, { passive: true });
   apply();
+  splash();
   return { keepAwake, hold };
 }
 

@@ -120,13 +120,18 @@ async function showLibrary() {
   $('empty').hidden = books.length > 0;
   await shared.load();
   $('reminder').hidden = !backupOverdue(books, shared.data);
+  // Chaque livre garde sa reliure : elle dépend de son rang d'arrivée.
+  const ranks = [...books].sort((a, b) => a.addedAt - b.addedAt).map((b) => b.id);
   $('books').replaceChildren(...books.map((b) => {
+    const rank = ranks.indexOf(b.id);
     const percent = b.pages > 1 ? Math.round(((b.lastPage - 1) / (b.pages - 1)) * 100) : 100;
     const count = (b.bookmarks?.length || 0) + (b.highlights?.length || 0) + (b.gravures?.length || 0);
     const open = el('button', { className: 'book-open' },
       el('span', { className: 'book-title', textContent: b.name }),
       el('span', { className: 'book-meta', textContent: `Page ${b.lastPage} sur ${b.pages} · ${percent} % · ${megabytes(b.size)}${count ? ` · ${count} repère${count > 1 ? 's' : ''}` : ''}` }),
       el('span', { className: 'book-progress' }, el('span', { style: `width:${percent}%` })));
+    const spine = el('span', { className: 'spine', textContent: roman(rank + 1) });
+    const seal = el('span', { className: 'seal', textContent: `${'☉☽☿♀♂♃♄'[rank % 7]}\uFE0E` });
     open.onclick = () => openBook(b.id);
     const remove = el('button', { className: 'icon-button', innerHTML: icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>') });
     remove.setAttribute('aria-label', `Retirer ${b.name}`);
@@ -135,8 +140,24 @@ async function showLibrary() {
       await store.deleteBook(b.id);
       await showLibrary();
     };
-    return el('li', { className: 'book' }, open, remove);
+    return el('li', { className: `book ${['red', 'blue', 'ivory'][rank % 3]}` }, spine, seal, open, flask(percent, rank), remove);
   }));
+}
+
+function roman(n) {
+  let out = '';
+  for (const [value, sign] of [[50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]) {
+    while (n >= value) { out += sign; n -= value; }
+  }
+  return out;
+}
+
+// La fiole se remplit avec la lecture : noir, puis blanc, puis rouge.
+function flask(percent, rank) {
+  const shape = 'M13 4h8v12c7 3 11 8 11 15 0 9-7 15-15 15S2 40 2 31c0-7 4-12 11-15z';
+  const color = percent < 34 ? '#0B0B10' : percent < 67 ? '#F6F1E4' : '#B3242D';
+  const box = el('span', { className: 'flask', innerHTML: `<svg viewBox="0 0 34 50" width="30" height="44" aria-hidden="true"><clipPath id="flask${rank}"><path d="${shape}"/></clipPath><rect y="${46 - 32 * percent / 100}" width="34" height="50" fill="${color}" clip-path="url(#flask${rank})"/><path d="${shape}M11 4h12" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>` });
+  return box;
 }
 
 async function importFile(file) {

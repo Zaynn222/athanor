@@ -89,6 +89,8 @@ async function run(name, device) {
   check((await spoken()).at(-1) === (await spoken()).at(-2), 'reprise à la même phrase');
   await page.click('#speechRate');
   check(await page.textContent('#speechRate') === '1,2 ×', 'vitesse réglable');
+  await page.click('#speechRate'); await page.click('#speechRate');
+  check(await page.textContent('#speechRate') === '2 ×', 'vitesse double proposée');
   for (let i = 0; i < 40 && !(await page.textContent('#position')).startsWith('Page 2'); i++) await finish();
   await shown(2);
   await page.waitForFunction(() => /sel/i.test(window.__spoken.at(-1)));
@@ -102,6 +104,19 @@ async function run(name, device) {
   await page.click('#speechStop');
   check(await page.isHidden('#speechBar') && await page.locator('.spoken').count() === 0, 'lecture fermée');
   check((await spoken()).every((s) => s.length <= 220), 'phrases assez courtes pour le navigateur');
+
+  // Habillage : frontispice et ambiances retenues.
+  await page.click('#back'); await page.waitForSelector('.book');
+  await page.click('#library [data-mood=rouge]');
+  await page.reload();
+  check(await page.isVisible('#splash'), 'frontispice à l’ouverture');
+  await page.click('#splash');
+  await page.waitForSelector('#splash', { state: 'hidden' });
+  check(await page.evaluate(() => document.body.dataset.mood) === 'rouge', 'ambiance retenue');
+  await page.click('#library [data-mood=noir]');
+  await page.click('#splashToggle'); await page.reload();
+  check(await page.isHidden('#splash'), 'frontispice désactivable');
+  await page.click('.book-open'); await shown(3);
 
   // Recherche partout, fermeture brutale, retrait.
   await page.click('#back'); await page.waitForSelector('.book');

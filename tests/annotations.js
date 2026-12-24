@@ -12,6 +12,7 @@ async function session(device, errors) {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (['error', 'warning'].includes(m.type())) errors.push(m.text()); });
   await page.goto(URL_);
+  await page.waitForSelector('#splash', { state: 'hidden' });
   const cdp = await context.newCDPSession(page);
   const shown = (n) => page.waitForFunction((n) => document.querySelector('#holder canvas')?.getAttribute('aria-label') === `Page ${n}`
     && !document.querySelector('#holder').classList.contains('loading') && document.querySelector('#busy').hidden, n, { timeout: 90000 });
@@ -162,8 +163,8 @@ async function run(name, device) {
 }
 
 // Mise à jour depuis une version précédente : livres et repères doivent survivre.
-// BASE = commit de l'ancienne version (par défaut, celle de l'étape 4).
-const BASE = process.env.BASE || 'bb052a5';
+// BASE = commit de l'ancienne version (par défaut, celle de l'étape 5).
+const BASE = process.env.BASE || '3a94fc8';
 async function upgrade() {
   console.log(`\n=== mise à jour depuis ${BASE} ===`);
   const { execSync } = require('child_process');
@@ -191,7 +192,7 @@ async function upgrade() {
     page = await s.context.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(URL_);
-    check(await page.locator('#listenButton').count() === 1, 'la nouvelle version s’installe après réouverture');
+    check(await page.locator('#splash').count() === 1, 'la nouvelle version s’installe après réouverture');
     await page.click('.book-open');
     await page.waitForSelector('.textLayer span', { state: 'attached' });
     check((await page.textContent('#position')).startsWith('Page 12 ') && await page.locator('#ribbons .ribbon').count() === 1, 'livre, page et ruban conservés');

@@ -6,6 +6,8 @@ carnet, modes sépia et nuit, recadrage des marges, dessin au doigt,
 cabinet des gravures, export des notes en document Word,
 recherche dans tous les livres, liens entre passages, carnet général et glossaire, lecture à voix haute et reconnaissance du texte des
 pages scannées (sur l'appareil, avec Tesseract).
+Habillage « vieux traité » : trois ambiances et frontispice tiré d'*Atalanta fugiens*
+(Michael Maier, 1618, numérisation e-rara.ch, domaine public).
 Les livres et les repères restent sur l'appareil.
 
 - `docs/` : l'application, à publier telle quelle (GitHub Pages, dossier `/docs`)

@@ -1,13 +1,13 @@
 {
   "name": "Athanor",
   "short_name": "Athanor",
-  "description": "Lecteur de grands PDF avec marque-pages",
+  "description": "Lis, relis, travaille, et tu trouveras",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0E1630",
-  "theme_color": "#0A1024",
+  "background_color": "#0B1026",
+  "theme_color": "#0B1026",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },

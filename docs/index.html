@@ -27,6 +27,10 @@
       <button id="restore" class="secondary">Restaurer</button>
     </div>
     <input id="backupFile" type="file" accept="application/json,.json" hidden>
+    <div class="actions">
+      <button id="cabinetButton" class="secondary">Cabinet des gravures</button>
+      <button id="exportAll" class="secondary">Exporter mes notes</button>
+    </div>
   </div>
 </main>
 
@@ -38,10 +42,26 @@
     <button id="notebookButton" class="icon-button" aria-label="Carnet du livre"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/></svg></button>
     <button id="settingsButton" class="icon-button" aria-label="Affichage"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button>
   </header>
+  <div id="zoneHint" hidden>
+    <div class="tool-row">
+      <div id="tools" role="group" aria-label="Outil">
+        <button type="button" data-tool="zone">Surligner</button>
+        <button type="button" data-tool="dessin">Dessiner</button>
+        <button type="button" data-tool="gravure">Gravure</button>
+      </div>
+      <button id="zoneDone">Terminé</button>
+    </div>
+    <p id="hint"></p>
+    <div id="inkTools" class="tool-row" hidden>
+      <div id="inks" role="group" aria-label="Couleur de l’encre"></div>
+      <button id="thick" type="button">Épais</button>
+      <button id="eraser" type="button">Gomme</button>
+      <button id="undo" type="button" aria-label="Annuler le dernier trait">↶</button>
+    </div>
+  </div>
   <div class="page-area">
     <div id="stage"><div id="holder"></div></div>
     <div id="ribbons"></div>
-    <div id="zoneHint" hidden><span>Glissez le doigt pour encadrer un passage.</span><button id="zoneDone">Terminé</button></div>
     <div id="colorBar" hidden><div id="colors"></div><button id="addNote">+ Note</button></div>
     <p id="pageError" role="alert" hidden></p>
     <button id="return" hidden></button>
@@ -57,7 +77,7 @@
   <nav class="bar">
     <button id="previous"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Précédente</span></button>
     <button id="mark"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z"/></svg><span>Marquer</span></button>
-    <button id="highlight" aria-pressed="false"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg><span>Surligner</span></button>
+    <button id="highlight" aria-pressed="false"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg><span>Annoter</span></button>
     <button id="myMarks"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/></svg><span>Repères</span></button>
     <button id="gotoButton"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h13M12 6l6 6-6 6M21 4v16"/></svg><span>Aller à</span></button>
     <button id="next"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span>Suivante</span></button>
@@ -82,6 +102,7 @@
     <div id="tagFilters" class="chips"></div>
     <p id="noMarks">Rien à afficher ici pour le moment.</p>
     <ul id="markList"></ul>
+    <button id="exportBook" type="button" class="secondary">Exporter ces notes en document</button>
     <button class="secondary">Fermer</button>
   </form>
 </dialog>
@@ -166,6 +187,29 @@
     <h3>Mesures de l’essai</h3>
     <p id="measureText"></p>
     <button class="secondary">Fermer</button>
+  </form>
+</dialog>
+
+<dialog id="cabinet" aria-label="Cabinet des gravures">
+  <form method="dialog">
+    <h3>Cabinet des gravures</h3>
+    <p id="noGravures">Aucune gravure pour le moment. Dans un livre, touchez « Annoter » puis « Gravure ».</p>
+    <div id="shelves"></div>
+    <button class="secondary">Fermer</button>
+  </form>
+</dialog>
+
+<dialog id="gravure" aria-label="Gravure">
+  <form method="dialog">
+    <img id="gravureImage" alt="">
+    <p id="gravureFrom"></p>
+    <input id="gravureTitle" type="text" maxlength="120" placeholder="Titre de la gravure" aria-label="Titre" autocomplete="off">
+    <textarea id="gravureNote" rows="3" maxlength="20000" placeholder="Ma note" aria-label="Note"></textarea>
+    <div class="actions">
+      <button class="primary">Fermer</button>
+      <button id="gravurePage" type="button" class="secondary">Voir la page</button>
+      <button id="gravureRemove" type="button" class="secondary">Effacer</button>
+    </div>
   </form>
 </dialog>
 

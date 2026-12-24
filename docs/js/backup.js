@@ -2,12 +2,16 @@
 import * as store from './store.js';
 import { newId } from './dom.js';
 import { SYMBOLS, COLORS } from './symbols.js';
+import { INKS } from './ink.js';
+import { download, today } from './download.js';
 
 const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
 const integer = (value, fallback) => (Number.isInteger(value) && value >= 1 && value <= 1_000_000 ? value : fallback);
 const time = (value) => (Number.isFinite(value) && value >= 0 ? value : 0);
 const identifier = (value) => (typeof value === 'string' && /^[\w:-]{1,60}$/.test(value) ? value : newId());
 const list = (value) => (Array.isArray(value) ? value : []);
+const fileId = (value) => (typeof value === 'string' && /^[\w-]{1,60}$/.test(value) ? value : newId());
+const unit = (n) => Number.isFinite(n) && n >= 0 && n <= 1;
 const rect = (r) => Array.isArray(r) && r.length === 4 && r.every((n) => Number.isFinite(n) && n >= 0 && n <= 1);
 
 function mark(m) {
@@ -27,6 +31,18 @@ function highlight(h) {
   };
 }
 
+function drawing(d) {
+  if (!d || !integer(d.page) || !Object.hasOwn(INKS, d.color)) return null;
+  const points = list(d.points).slice(0, 4000);
+  if (points.length < 2 || points.length % 2 || !points.every(unit)) return null;
+  return { id: identifier(d.id), page: d.page, color: d.color, width: unit(d.width) ? Math.min(d.width, 0.05) : 0.004, points, at: time(d.at), updatedAt: time(d.updatedAt) };
+}
+
+function gravure(g) {
+  if (!g || !integer(g.page) || !rect(g.rect) || !(g.rect[2] > 0 && g.rect[3] > 0)) return null;
+  return { id: fileId(g.id), page: g.page, rect: g.rect, title: text(g.title, 120), note: text(g.note, 20000), at: time(g.at), updatedAt: time(g.updatedAt) };
+}
+
 function record(b) {
   if (!b || typeof b.fileName !== 'string' || !Number.isFinite(b.size)) return null;
   return {
@@ -34,6 +50,8 @@ function record(b) {
     pages: integer(b.pages, 1), lastPage: integer(b.lastPage, 1),
     bookmarks: list(b.bookmarks).map(mark).filter(Boolean),
     highlights: list(b.highlights).map(highlight).filter(Boolean),
+    drawings: list(b.drawings).map(drawing).filter(Boolean),
+    gravures: list(b.gravures).map(gravure).filter(Boolean),
     notebook: { text: text(b.notebook?.text, 500000), updatedAt: time(b.notebook?.updatedAt) },
   };
 }
@@ -43,7 +61,7 @@ export const sameBook = (a, b) => a.size === b.size && (a.fileName === b.fileNam
 // Ajoute ce qui manque et garde la version la plus récente : rien n'est effacé.
 export function merge(target, source) {
   let changes = 0;
-  for (const key of ['bookmarks', 'highlights']) {
+  for (const key of ['bookmarks', 'highlights', 'drawings', 'gravures']) {
     target[key] ??= [];
     for (const item of source[key]) {
       const i = target[key].findIndex((x) => x.id === item.id);
@@ -66,14 +84,10 @@ export function merge(target, source) {
 export async function exportBackup() {
   const all = [...await store.listBooks(), ...await store.listPending()];
   const data = { app: 'athanor', version: 1, exportedAt: new Date().toISOString(), books: all.map(record).filter(Boolean) };
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `athanor-sauvegarde-${new Date().toLocaleDateString('sv')}.json`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  const name = `athanor-sauvegarde-${today()}.json`;
+  download(new Blob([JSON.stringify(data)], { type: 'application/json' }), name);
   localStorage.setItem('lastBackup', String(Date.now()));
-  return link.download;
+  return name;
 }
 
 export async function importBackup(file) {
@@ -89,7 +103,7 @@ export async function importBackup(file) {
       merge(found, source);
       await store.saveBook(found);
       result.restored++;
-    } else if (source.bookmarks.length || source.highlights.length || source.notebook.text) {
+    } else if (source.bookmarks.length || source.highlights.length || source.drawings.length || source.gravures.length || source.notebook.text) {
       const waiting = pending.find((b) => sameBook(b, source));
       if (waiting) { merge(waiting, source); await store.saveBook(waiting); }
       else await store.saveBook({ ...source, id: `attente:${newId()}`, pending: true });

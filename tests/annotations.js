@@ -91,7 +91,8 @@ async function run(name, device) {
   await drag([box.x + 300, box.y + 400], [box.x + 40, box.y + 402]);
   check(await page.isHidden('#colorBar') && (await page.textContent('#position')).startsWith('Page 1 '), 'en mode zone, un trait ne tourne pas la page');
   await page.click('#zoneDone');
-  await drag([box.x + 330, box.y + 500], [box.x + 40, box.y + 500]); await shown(2);
+  const free = await page.locator('.sheet').boundingBox();
+  await drag([free.x + 330, free.y + 300], [free.x + 40, free.y + 300]); await shown(2);
   check(await count() === 0, 'mode terminé : le balayage revient, page 2 vierge');
   await jump(1);
   check(await page.locator('.hl.zone').count() === 1, 'la zone est retrouvée page 1');
@@ -161,8 +162,8 @@ async function run(name, device) {
 }
 
 // Mise à jour depuis une version précédente : livres et repères doivent survivre.
-// BASE = commit de l'ancienne version (par défaut, celle de l'étape 1).
-const BASE = process.env.BASE || '6373b6a';
+// BASE = commit de l'ancienne version (par défaut, celle de l'étape 2).
+const BASE = process.env.BASE || '4e25592';
 async function upgrade() {
   console.log(`\n=== mise à jour depuis ${BASE} ===`);
   const { execSync } = require('child_process');
@@ -190,7 +191,7 @@ async function upgrade() {
     page = await s.context.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(URL_);
-    check(await page.locator('#searchButton').count() === 1, 'la nouvelle version s’installe après réouverture');
+    check(await page.locator('#cabinetButton').count() === 1, 'la nouvelle version s’installe après réouverture');
     await page.click('.book-open');
     await page.waitForSelector('.textLayer span', { state: 'attached' });
     check((await page.textContent('#position')).startsWith('Page 12 ') && await page.locator('#ribbons .ribbon').count() === 1, 'livre, page et ruban conservés');

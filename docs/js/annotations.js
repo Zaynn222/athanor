@@ -2,6 +2,7 @@
 import { $, el, newId } from './dom.js';
 import { SYMBOLS, COLORS, BASE_TAGS, icon } from './symbols.js';
 import { listBooks } from './store.js';
+import { INKS, WIDTHS, paintInk, startStroke, hits } from './ink.js';
 
 const clamp = (n) => Math.min(1, Math.max(0, n));
 
@@ -10,11 +11,15 @@ export function ribbonShape(symbol) {
   return el('span', { className: 'ribbon-shape', style: `background:${s.color}`, innerHTML: icon(s.path, 24) });
 }
 
-export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate }) {
+export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate, gravures, exportNotes }) {
   let pending = null;   // passage choisi, en attente d'une couleur
   let editing = null;   // surlignage ouvert dans la fenêtre
-  let zoneMode = false;
-  let draw = null;
+  let mode = null;        // null (lecture), 'zone', 'dessin' ou 'gravure'
+  let draw = null;        // cadre en cours de tracé
+  let stroke = null;      // trait en cours
+  let erasing = false;
+  let ink = 'encre';
+  let thickness = 'fin';
   let filter = 'tout';
   let tagFilter = null;
   let flashId = null;
@@ -31,6 +36,11 @@ export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate }
     if (!book || !page) return;
     const layer = page.querySelector('.marks');
     layer.replaceChildren();
+    paintInk(page, book.drawings.filter((d) => d.page === Number(page.dataset.page)));
+    for (const g of book.gravures.filter((x) => x.page === Number(page.dataset.page))) {
+      const [x, y, w, height] = g.rect;
+      layer.append(el('div', { className: 'engraving', style: `left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${height * 100}%` }));
+    }
     for (const h of book.highlights.filter((x) => x.page === Number(page.dataset.page))) {
       for (const [x, y, w, height] of h.rects) {
         layer.append(el('div', { className: `hl${h.kind === 'zone' ? ' zone' : ''}${h.id === flashId ? ' flash' : ''}`,
@@ -111,7 +121,7 @@ export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate }
     const layer = sheet()?.querySelector('.textLayer');
     const selection = document.getSelection();
     layer?.classList.toggle('selecting', !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(layer));
-    if (zoneMode || $('reader').hidden || document.querySelector('dialog[open]')) return;
+    if (mode || $('reader').hidden || document.querySelector('dialog[open]')) return;
     clearTimeout(selectionTimer);
     selectionTimer = setTimeout(() => {
       const choice = readSelection();
@@ -134,14 +144,31 @@ export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate }
 
   // ---------- Zone encadrée au doigt ----------
 
-  function setZoneMode(on) {
-    zoneMode = on;
-    draw = null;
+  const HINTS = {
+    zone: 'Glissez le doigt pour encadrer un passage.',
+    dessin: 'Dessinez avec le doigt. Deux doigts pour zoomer.',
+    gravure: 'Encadrez une figure pour la garder dans le cabinet.',
+  };
+
+  function setMode(next) {
+    mode = next;
+    cancelDraw();
+    erasing = false;
     document.getSelection().removeAllRanges();
     hideColors();
-    $('stage').classList.toggle('zoning', on);
-    $('zoneHint').hidden = !on;
-    $('highlight').setAttribute('aria-pressed', String(on));
+    $('stage').classList.toggle('zoning', Boolean(mode));
+    $('zoneHint').hidden = !mode;
+    $('highlight').setAttribute('aria-pressed', String(Boolean(mode)));
+    drawTools();
+  }
+
+  function drawTools() {
+    $('hint').textContent = HINTS[mode] || '';
+    for (const button of $('tools').children) button.setAttribute('aria-pressed', String(button.dataset.tool === mode));
+    $('inkTools').hidden = mode !== 'dessin';
+    for (const button of $('inks').children) button.setAttribute('aria-pressed', String(!erasing && button.dataset.ink === ink));
+    $('thick').setAttribute('aria-pressed', String(thickness === 'epais'));
+    $('eraser').setAttribute('aria-pressed', String(erasing));
   }
 
   const holder = $('holder');
@@ -150,18 +177,39 @@ export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate }
   function cancelDraw() {
     draw?.node.remove();
     draw = null;
+    stroke?.cancel?.();
+    stroke = null;
+  }
+
+  function erase(at) {
+    const book = getBook();
+    const page = sheet();
+    const ratio = parseFloat(page.style.height) / parseFloat(page.style.width);
+    const left = book.drawings.filter((d) => d.page !== Number(page.dataset.page) || !hits(d, at, ratio));
+    if (left.length === book.drawings.length) return;
+    book.drawings = left;
+    changed();
+    paint();
   }
 
   holder.addEventListener('pointerdown', (event) => {
-    if (!zoneMode || !sheet()) return;
+    if (!mode || !sheet()) return;
     if (!event.isPrimary) return cancelDraw(); // deux doigts : on zoome, on ne dessine pas
     hideColors();
     const box = sheet().getBoundingClientRect();
+    holder.setPointerCapture(event.pointerId);
+    if (mode === 'dessin') {
+      if (erasing) { stroke = { box, erase: true }; return erase(point(event, box)); }
+      const layer = { svg: sheet().querySelector('.ink') };
+      layer.height = layer.svg.viewBox.baseVal.height;
+      stroke = { box, page: Number(sheet().dataset.page), ...startStroke(layer, ink, WIDTHS[thickness], point(event, box)) };
+      return;
+    }
     draw = { box, from: point(event, box), node: el('div', { className: 'drawing' }) };
     sheet().append(draw.node);
-    holder.setPointerCapture(event.pointerId);
   });
   holder.addEventListener('pointermove', (event) => {
+    if (stroke && event.isPrimary) return stroke.erase ? erase(point(event, stroke.box)) : stroke.add(point(event, stroke.box));
     if (!draw || !event.isPrimary) return;
     const [x, y] = point(event, draw.box);
     const [fx, fy] = draw.from;
@@ -170,11 +218,25 @@ export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate }
       width: `${draw.rect[2] * 100}%`, height: `${draw.rect[3] * 100}%` });
   });
   holder.addEventListener('pointerup', (event) => {
-    if (!draw || !event.isPrimary) return;
+    if (!event.isPrimary) return;
+    if (stroke) {
+      if (!stroke.erase) {
+        getBook().drawings.push({ ...stroke.stroke, page: stroke.page, at: Date.now(), updatedAt: Date.now() });
+        changed();
+      }
+      stroke = null;
+      return;
+    }
+    if (!draw) return;
     const { rect, box } = draw;
     if (rect && rect[2] * box.width > 12 && rect[3] * box.height > 8) {
-      showColors({ page: Number(sheet().dataset.page), rects: [rect], kind: 'zone', text: '' });
-      draw = null;
+      if (mode === 'gravure') {
+        cancelDraw();
+        gravures.capture(rect);
+      } else {
+        showColors({ page: Number(sheet().dataset.page), rects: [rect], kind: 'zone', text: '' });
+        draw = null;
+      }
     } else cancelDraw();
   });
   holder.addEventListener('pointercancel', cancelDraw);
@@ -183,7 +245,7 @@ export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate }
   holder.addEventListener('click', (event) => {
     const book = getBook();
     const page = sheet();
-    if (!book || !page || zoneMode || !document.getSelection().isCollapsed) return;
+    if (!book || !page || mode || !document.getSelection().isCollapsed) return;
     const box = page.getBoundingClientRect();
     const [x, y] = point(event, box);
     const mx = 6 / box.width;
@@ -194,7 +256,11 @@ export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate }
     const badge = here.findLast((h) => h.note && right - event.clientX < 30 && right >= event.clientX
       && Math.abs(event.clientY - box.top - (h.rects[0][1] + h.rects[0][3] / 2) * box.height) < 14);
     const hit = badge || here.findLast((h) => h.rects.some(([rx, ry, w, height]) => x >= rx - mx && x <= rx + w + mx && y >= ry - my && y <= ry + height + my));
-    if (hit) edit(hit);
+    if (hit) return edit(hit);
+    // Le coin d'une gravure déjà découpée la rouvre.
+    const engraving = book.gravures.filter((g) => g.page === Number(page.dataset.page))
+      .findLast((g) => Math.abs(event.clientX - box.left - g.rect[0] * box.width) < 24 && Math.abs(event.clientY - box.top - g.rect[1] * box.height) < 24);
+    if (engraving) gravures.show(book, engraving);
   });
 
   // ---------- Fenêtre d'un surlignage ----------
@@ -282,8 +348,27 @@ export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate }
   }));
   $('addNote').onpointerdown = (event) => event.preventDefault();
   $('addNote').onclick = () => add('or', true);
-  $('highlight').onclick = () => setZoneMode(!zoneMode);
-  $('zoneDone').onclick = () => setZoneMode(false);
+  $('highlight').onclick = () => setMode(mode ? null : 'zone');
+  $('zoneDone').onclick = () => setMode(null);
+  for (const button of $('tools').children) button.onclick = () => setMode(button.dataset.tool);
+  $('inks').replaceChildren(...Object.entries(INKS).map(([key, c]) => {
+    const button = el('button', { type: 'button', className: 'dot', style: `--c:${c.value}` });
+    button.dataset.ink = key;
+    button.setAttribute('aria-label', c.label);
+    button.onclick = () => { ink = key; erasing = false; drawTools(); };
+    return button;
+  }));
+  $('thick').onclick = () => { thickness = thickness === 'fin' ? 'epais' : 'fin'; drawTools(); };
+  $('eraser').onclick = () => { erasing = !erasing; drawTools(); };
+  $('undo').onclick = () => {
+    const book = getBook();
+    const last = book.drawings.filter((d) => d.page === viewer.page).sort((a, b) => a.at - b.at).at(-1);
+    if (!last) return;
+    book.drawings = book.drawings.filter((d) => d !== last);
+    changed();
+    paint();
+  };
+  $('exportBook').onclick = () => { $('marks').close(); exportNotes(getBook()); };
 
   // ---------- Liste des repères ----------
 
@@ -299,21 +384,46 @@ export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate }
     if (!book) return;
     const tags = [...new Set(book.highlights.flatMap((h) => h.tags))];
     if (tagFilter && !tags.includes(tagFilter)) tagFilter = null;
-    $('filters').replaceChildren(...[['tout', 'Tout'], ['rubans', 'Rubans'], ['surlignages', 'Surlignages'], ['notes', 'Notes']]
+    $('filters').replaceChildren(...[['tout', 'Tout'], ['rubans', 'Rubans'], ['surlignages', 'Surlignages'], ['notes', 'Notes'], ['gravures', 'Gravures'], ['dessins', 'Dessins']]
       .map(([key, label]) => chip(label, filter === key, () => { filter = key; openList(); })));
     $('tagFilters').replaceChildren(...tags.map((t) => chip(`# ${t}`, tagFilter === t, () => { tagFilter = tagFilter === t ? null : t; openList(); })));
 
     const marks = (filter === 'tout' || filter === 'rubans') && !tagFilter ? book.bookmarks : [];
-    const highlights = filter === 'rubans' ? [] : book.highlights
+    const highlights = !['tout', 'surlignages', 'notes'].includes(filter) ? [] : book.highlights
       .filter((h) => (filter !== 'notes' || h.note) && (!tagFilter || h.tags.includes(tagFilter)));
-    const items = [...marks.map((m) => ({ page: m.page, y: 0, mark: m })), ...highlights.map((h) => ({ page: h.page, y: h.rects[0][1], h }))]
+    const pick = (kind) => (filter === 'tout' || filter === kind) && !tagFilter;
+    const engravings = pick('gravures') ? book.gravures : [];
+    const drawn = pick('dessins') ? [...new Set(book.drawings.map((d) => d.page))] : [];
+    const items = [...marks.map((m) => ({ page: m.page, y: 0, mark: m })), ...highlights.map((h) => ({ page: h.page, y: h.rects[0][1], h })),
+      ...engravings.map((g) => ({ page: g.page, y: g.rect[1], g })), ...drawn.map((page) => ({ page, y: 1, drawing: true }))]
       .sort((a, b) => a.page - b.page || a.y - b.y);
     $('noMarks').hidden = items.length > 0;
     $('markList').replaceChildren(...items.map(row));
     if (!$('marks').open) $('marks').showModal();
   }
 
-  function row({ page, mark, h }) {
+  function row(item) {
+    const { page, mark, h, g, drawing } = item;
+    if (g || drawing) {
+      const go = el('button', { type: 'button', className: 'mark-go' },
+        el('span', { className: 'swatch', innerHTML: icon(g ? '<path d="M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6"/>' : '<path d="M3 17c3-8 6-8 7-3s4 5 6-2 3-6 5-4"/>') }),
+        el('span', { className: 'mark-text' }, el('strong', { textContent: g ? g.title || 'Gravure' : 'Dessin' }),
+          el('span', { textContent: `Page ${page}` })));
+      go.onclick = () => { $('marks').close(); goTo(page, { jump: true }); };
+      const action = el('button', { type: 'button', className: 'icon-button',
+        innerHTML: icon(g ? '<path d="M4 20l1-5L16 4l4 4L9 19z"/>' : '<path d="M6 6l12 12M18 6L6 18"/>') });
+      action.setAttribute('aria-label', g ? `Ouvrir la gravure page ${page}` : `Effacer les dessins page ${page}`);
+      action.onclick = async () => {
+        if (g) { $('marks').close(); return gravures.show(getBook(), g); }
+        if (!await ask(`Effacer tous les dessins de la page ${page} ?`, 'Effacer')) return;
+        const book = getBook();
+        book.drawings = book.drawings.filter((d) => d.page !== page);
+        changed();
+        paint();
+        openList();
+      };
+      return el('li', { className: 'mark' }, go, action);
+    }
     const title = mark ? mark.name || SYMBOLS[mark.symbol].label : h.text || 'Zone encadrée';
     const details = [`Page ${page}`, ...(h ? h.tags.map((t) => `# ${t}`) : [])].join(' · ');
     const body = el('span', { className: 'mark-text' }, el('strong', { textContent: title }), el('span', { textContent: details }));
@@ -347,8 +457,8 @@ export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate }
   return {
     paint,
     openList,
-    reset() { setZoneMode(false); filter = 'tout'; tagFilter = null; },
+    reset() { setMode(null); filter = 'tout'; tagFilter = null; },
     pageChanged() { hideColors(); document.getSelection().removeAllRanges(); },
-    canSwipe: () => !zoneMode && document.getSelection().isCollapsed,
+    canSwipe: () => !mode && document.getSelection().isCollapsed,
   };
 }

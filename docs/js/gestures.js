@@ -15,7 +15,7 @@ export function attachGestures(stage, holder, viewer, { turn, zoomed, swipeAllow
       const box = holder.getBoundingClientRect();
       const x = (event.touches[0].clientX + event.touches[1].clientX) / 2;
       const y = (event.touches[0].clientY + event.touches[1].clientY) / 2;
-      pinch = { start: distance(event.touches), ratio: 1, x, y, inX: x - box.left, inY: y - box.top };
+      pinch = { start: distance(event.touches), ratio: 1, x, y, toX: x, toY: y, inX: x - box.left, inY: y - box.top };
       holder.style.transformOrigin = `${pinch.inX}px ${pinch.inY}px`;
     }
   }, { passive: true });
@@ -24,6 +24,8 @@ export function attachGestures(stage, holder, viewer, { turn, zoomed, swipeAllow
     if (!pinch || event.touches.length < 2) return;
     event.preventDefault();
     const ratio = distance(event.touches) / pinch.start;
+    pinch.toX = (event.touches[0].clientX + event.touches[1].clientX) / 2;
+    pinch.toY = (event.touches[0].clientY + event.touches[1].clientY) / 2;
     pinch.ratio = Math.min(4 / viewer.zoom, Math.max(1 / viewer.zoom, ratio));
     holder.style.transform = `scale(${pinch.ratio})`;
   }, { passive: false });
@@ -31,15 +33,20 @@ export function attachGestures(stage, holder, viewer, { turn, zoomed, swipeAllow
   async function end(event) {
     if (pinch) {
       if (event.touches.length > 0) return;
-      const { ratio, x, y, inX, inY } = pinch;
+      const { ratio, x, y, toX, toY, inX, inY } = pinch;
       pinch = null;
-      if (Math.abs(ratio - 1) < 0.03) { holder.style.transform = ''; return; }
+      if (Math.abs(ratio - 1) < 0.03) { // les deux doigts glissent ensemble : on se déplace dans la page
+        holder.style.transform = '';
+        stage.scrollLeft -= toX - x;
+        stage.scrollTop -= toY - y;
+        return;
+      }
       viewer.zoom = Math.min(4, Math.max(1, viewer.zoom * ratio));
       await viewer.refresh();
       holder.style.transform = '';
       const box = holder.getBoundingClientRect();
-      stage.scrollLeft += box.left + inX * ratio - x;
-      stage.scrollTop += box.top + inY * ratio - y;
+      stage.scrollLeft += box.left + inX * ratio - toX;
+      stage.scrollTop += box.top + inY * ratio - toY;
       zoomed(viewer.zoom);
       return;
     }

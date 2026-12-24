@@ -8,6 +8,9 @@ import { createAnnotations, ribbonShape } from './annotations.js';
 import { exportBackup, importBackup, adopt, backupOverdue } from './backup.js';
 import { createSearch } from './search.js';
 import { createDisplay, createOutline, createNotebook } from './reading.js';
+import { createGravures, gravureImage } from './gravures.js';
+import { buildDocument, hasNotes } from './docx.js';
+import { download, today } from './download.js';
 
 const megabytes = (bytes) => `${(bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0)} Mo`;
 
@@ -54,9 +57,30 @@ function save() {
 }
 
 const search = createSearch({ viewer, goTo, repaint: () => annotations.paint() });
-const annotations = createAnnotations({
-  getBook: () => book, save, viewer, goTo, ask, decorate: (sheet) => search.paint(sheet),
+const gravures = createGravures({
+  getBook: () => book, viewer, goTo, openBook, ask, message,
+  changed: () => { book.changedAt = Date.now(); save(); annotations.paint(); },
 });
+const annotations = createAnnotations({
+  getBook: () => book, save, viewer, goTo, ask, gravures, exportNotes: (one) => exportNotes([one]),
+  decorate: (sheet) => search.paint(sheet),
+});
+viewer.repaint = () => annotations.paint();
+
+async function exportNotes(books) {
+  if (!books.some(hasNotes)) return message('Il n’y a pas encore de notes à exporter.');
+  busy('Préparation du document…');
+  try {
+    const blob = await buildDocument(books, (b, g) => gravureImage(b, g, book?.id === b.id ? viewer.doc : null));
+    const name = books.length === 1 ? books[0].name.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 60) : 'mes-livres';
+    download(blob, `athanor-notes-${name}-${today()}.docx`);
+    message('Document créé, dans vos Téléchargements.');
+  } catch (error) {
+    console.error(error);
+    message('Le document n’a pas pu être créé.');
+  }
+  busy(null);
+}
 const display = createDisplay({ viewer });
 const showOutline = createOutline({ viewer, goTo });
 createNotebook({ getBook: () => book, save, viewer });
@@ -70,7 +94,7 @@ async function showLibrary() {
   $('reminder').hidden = !backupOverdue(books);
   $('books').replaceChildren(...books.map((b) => {
     const percent = b.pages > 1 ? Math.round(((b.lastPage - 1) / (b.pages - 1)) * 100) : 100;
-    const count = (b.bookmarks?.length || 0) + (b.highlights?.length || 0);
+    const count = (b.bookmarks?.length || 0) + (b.highlights?.length || 0) + (b.gravures?.length || 0);
     const open = el('button', { className: 'book-open' },
       el('span', { className: 'book-title', textContent: b.name }),
       el('span', { className: 'book-meta', textContent: `Page ${b.lastPage} sur ${b.pages} · ${percent} % · ${megabytes(b.size)}${count ? ` · ${count} repère${count > 1 ? 's' : ''}` : ''}` }),
@@ -79,7 +103,7 @@ async function showLibrary() {
     const remove = el('button', { className: 'icon-button', innerHTML: icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>') });
     remove.setAttribute('aria-label', `Retirer ${b.name}`);
     remove.onclick = async () => {
-      if (!await ask(`Retirer « ${b.name} » ? Ses rubans, surlignages, notes et carnet seront perdus. Votre fichier d’origine n’est pas touché.`, 'Retirer')) return;
+      if (!await ask(`Retirer « ${b.name} » ? Ses rubans, surlignages, notes, dessins, gravures et carnet seront perdus. Votre fichier d’origine n’est pas touché.`, 'Retirer')) return;
       await store.deleteBook(b.id);
       await showLibrary();
     };
@@ -113,7 +137,7 @@ async function importFile(file) {
     const doc = await task.promise.catch((e) => { throw cancelled ? new Error('annulé') : e; });
     await store.saveBook({
       id, name: file.name.replace(/\.pdf$/i, ''), fileName: file.name, size: file.size,
-      pages: doc.numPages, lastPage: 1, zoom: 1, bookmarks: [], highlights: [], addedAt: Date.now(),
+      pages: doc.numPages, lastPage: 1, zoom: 1, bookmarks: [], highlights: [], drawings: [], gravures: [], addedAt: Date.now(),
     });
     await adopt(await store.getBook(id));
     await task.destroy();
@@ -137,13 +161,16 @@ function busy(text) {
 
 // ---------- Lecture ----------
 
-async function openBook(id) {
+async function openBook(id, startPage) {
   const token = ++openToken;
   const record = await store.getBook(id);
   if (!record) return;
+  if (startPage) record.lastPage = Math.min(startPage, record.pages);
   book = record;
   book.bookmarks ??= [];
-  book.highlights ??= []; // livres ajoutés avec la version d'essai
+  book.highlights ??= []; // livres ajoutés avec une version précédente
+  book.drawings ??= [];
+  book.gravures ??= [];
   annotations.reset();
   returnPage = null;
   measures.renders = [];
@@ -296,6 +323,8 @@ $('previous').onclick = () => goTo(viewer.page - 1);
 $('next').onclick = () => goTo(viewer.page + 1);
 $('mark').onclick = openPlace;
 $('myMarks').onclick = () => annotations.openList();
+$('cabinetButton').onclick = () => gravures.gallery();
+$('exportAll').onclick = async () => exportNotes(await store.listBooks());
 $('backup').onclick = async () => {
   try {
     const name = await exportBackup();

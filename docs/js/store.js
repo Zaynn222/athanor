@@ -32,9 +32,29 @@ export const deleteRecord = (id) => run('readwrite', (s) => s.delete(id));
 export const getBook = (id) => run('readonly', (s) => s.get(id));
 export const saveBook = (book) => run('readwrite', (s) => s.put(book));
 
-async function folder() {
+async function folder(name = 'livres') {
   const root = await navigator.storage.getDirectory();
-  return root.getDirectoryHandle('livres', { create: true });
+  return root.getDirectoryHandle(name, { create: true });
+}
+
+export async function writeImage(id, blob) {
+  const handle = await (await folder('gravures')).getFileHandle(`${id}.jpg`, { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(blob);
+  await writable.close();
+}
+
+export async function readImage(id) {
+  const dir = await folder('gravures');
+  const file = await (await dir.getFileHandle(`${id}.jpg`)).getFile();
+  if (!file.size) throw new DOMException('image vide', 'NotFoundError');
+  return file;
+}
+
+export async function removeImage(id) {
+  await (await folder('gravures')).removeEntry(`${id}.jpg`).catch((e) => {
+    if (e.name !== 'NotFoundError') throw e;
+  });
 }
 
 export async function writeFile(id, file, onProgress) {
@@ -65,6 +85,8 @@ export async function removeFile(id) {
 }
 
 export async function deleteBook(id) {
+  const book = await getBook(id);
+  for (const gravure of book?.gravures || []) await removeImage(gravure.id);
   await run('readwrite', (s) => s.delete(id));
   await removeFile(id);
 }

@@ -12,6 +12,7 @@ import { createSpeech } from './speech.js';
 import { createDisplay, createOutline } from './reading.js';
 import { createShared } from './shared.js';
 import { createEverywhere } from './everywhere.js';
+import { createEmblems, emblemUrl, isEmblem, roman } from './emblems.js';
 import { createGravures, gravureImage } from './gravures.js';
 import { buildDocument, hasNotes, hasShared } from './docx.js';
 import { download, today } from './download.js';
@@ -112,12 +113,23 @@ const everywhere = createEverywhere({
   openNotebook: (which) => shared.openNotebook(which), editTerm: (t) => shared.editTerm(t), follow: (end) => shared.follow(end),
 });
 viewer.decorate = () => drawRibbons(viewer.page);
+const emblems = createEmblems({
+  async choose(id, n) {
+    const record = await store.getBook(id);
+    if (!record) return;
+    record.emblem = n;
+    record.changedAt = Date.now();
+    await store.saveBook(record);
+    await showLibrary();
+  },
+});
 
 // ---------- Bibliothèque ----------
 
 async function showLibrary() {
   const books = (await store.listBooks()).sort((a, b) => (b.openedAt || b.addedAt) - (a.openedAt || a.addedAt));
   $('empty').hidden = books.length > 0;
+  emblems.today();
   await shared.load();
   $('reminder').hidden = !backupOverdue(books, shared.data);
   // Chaque livre garde sa reliure : elle dépend de son rang d'arrivée.
@@ -131,7 +143,10 @@ async function showLibrary() {
       el('span', { className: 'book-meta', textContent: `Page ${b.lastPage} sur ${b.pages} · ${percent} % · ${megabytes(b.size)}${count ? ` · ${count} repère${count > 1 ? 's' : ''}` : ''}` }),
       el('span', { className: 'book-progress' }, el('span', { style: `width:${percent}%` })));
     const spine = el('span', { className: 'spine', textContent: roman(rank + 1) });
-    const seal = el('span', { className: 'seal', textContent: `${'☉☽☿♀♂♃♄'[rank % 7]}\uFE0E` });
+    const seal = el('button', { type: 'button', className: 'seal', textContent: `${'☉☽☿♀♂♃♄'[rank % 7]}\uFE0E` });
+    if (isEmblem(b.emblem)) seal.replaceChildren(el('img', { src: emblemUrl(b.emblem), alt: '' }));
+    seal.setAttribute('aria-label', `Choisir l’emblème de ${b.name}`);
+    seal.onclick = () => emblems.gallery(b);
     open.onclick = () => openBook(b.id);
     const remove = el('button', { className: 'icon-button', innerHTML: icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>') });
     remove.setAttribute('aria-label', `Retirer ${b.name}`);
@@ -142,14 +157,6 @@ async function showLibrary() {
     };
     return el('li', { className: `book ${['red', 'blue', 'ivory'][rank % 3]}` }, spine, seal, open, flask(percent, rank), remove);
   }));
-}
-
-function roman(n) {
-  let out = '';
-  for (const [value, sign] of [[50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]) {
-    while (n >= value) { out += sign; n -= value; }
-  }
-  return out;
 }
 
 // La fiole se remplit avec la lecture : noir, puis blanc, puis rouge.

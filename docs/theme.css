@@ -149,3 +149,42 @@ dialog input[type=text], dialog input[type=number], dialog input[type=search], d
   .shelf .toggle { font-size: 18px; }
   .bar span { font-size: 15px; }
 }
+
+/* La gravure du jour. */
+#daily { display: flex; align-items: center; gap: 18px; width: 100%; text-align: left; color: var(--ink); padding: 4px 4px 4px 0; }
+#daily img { flex: none; width: 124px; height: 112px; object-fit: cover; padding: 5px; border: 1px solid var(--metal); outline: 1px solid var(--metal); outline-offset: 3px; background: var(--paper); filter: sepia(0.3); }
+#daily > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.daily-title { font: 700 15px 'Cinzel', serif; color: var(--title); letter-spacing: 0.04em; }
+#dailyMotto { font-size: 16px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+#dailyNumber { font-size: 13px; color: var(--soft); }
+
+/* Une gravure en tête de rubrique. */
+.frontis { flex: none; margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.frontis img { height: 150px; max-width: 100%; object-fit: contain; filter: sepia(0.35); }
+.frontis figcaption { font-size: 13px; font-style: italic; color: #5E5848; text-align: center; }
+.frontis.tall { display: none; }
+@media (min-height: 800px) { .frontis.tall { display: flex; } }
+@media (max-height: 640px) { .frontis { display: none; } }
+#everywhere form:has(#allResults section) .frontis { display: none; }
+
+/* La galerie. */
+#emblems h3, #emblem h3 { margin: 0; }
+#emblemsHint { text-align: center; font-style: italic; }
+#emblemGrid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); margin: 0; }
+#emblemGrid .thumb { align-items: center; font: 500 13px 'Cinzel', serif; content-visibility: auto; contain-intrinsic-size: auto 140px; }
+#emblemGrid img { height: auto; filter: sepia(0.3); }
+#emblemImage { width: 100%; height: 48dvh; object-fit: contain; filter: sepia(0.3); }
+#emblemFrench { font-size: 21px; font-style: italic; line-height: 1.3; text-align: center; }
+#emblemLatin { font-size: 15px; color: #5E5848; text-align: center; }
+/* Le sceau d'un livre : on le touche pour lui donner un emblème. */
+button.seal { padding: 0; color: inherit; overflow: hidden; }
+.seal img { width: 100%; height: 100%; object-fit: cover; filter: sepia(0.35); }
+@media (min-width: 700px) and (min-height: 700px) {
+  #daily img { width: 180px; height: 164px; }
+  #dailyMotto { font-size: 21px; }
+  .daily-title { font-size: 19px; }
+  #dailyNumber { font-size: 15px; }
+  .seal { width: 56px; height: 56px; font-size: 27px; }
+  .frontis img { height: 220px; }
+}
+@media (max-width: 420px) { #daily { gap: 14px; } #daily img { width: 104px; height: 94px; } #dailyMotto { font-size: 15px; } }

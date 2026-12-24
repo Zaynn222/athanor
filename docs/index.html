@@ -27,6 +27,10 @@
   </header>
   <div class="shelf">
     <p id="empty" hidden>Aucun livre pour l’instant. Touchez « Ajouter un livre » et choisissez un PDF.</p>
+    <button id="daily" type="button">
+      <img id="dailyImage" alt="">
+      <span><span class="daily-title">La gravure du jour</span><i id="dailyMotto"></i><small id="dailyNumber"></small></span>
+    </button>
     <h4 id="booksTitle">Ma bibliothèque</h4>
     <ul id="books"></ul>
     <button id="add" class="primary">Ajouter un livre</button>
@@ -44,6 +48,7 @@
       <button id="glossaryButton" class="medal"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5C9 3 5 3 3 4v15c2-1 6-1 9 1 3-2 7-2 9-1V4c-2-1-6-1-9 1zM12 5v15"/></svg><span>Glossaire</span></button>
     </div>
     <div class="actions">
+      <button id="emblemsButton" class="medal"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 5l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></svg><span>Les 50 emblèmes</span></button>
       <button id="cabinetButton" class="medal"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h18v18H3zM6 6h12v12H6zM6 15l4-4 3 3 2-2 3 3"/></svg><span>Cabinet des gravures</span></button>
       <button id="exportAll" class="medal"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l3 3v15H6zM15 3v3h3M12 10v7M9 14l3 3 3-3"/></svg><span>Exporter mes notes</span></button>
     </div>
@@ -203,6 +208,7 @@
       <button type="button" class="chip" data-tab="livre">Ce livre</button>
       <button type="button" class="chip" data-tab="general">Général</button>
     </div>
+    <figure class="frontis tall"><img src="img/emblemes/9.webp" alt="" loading="lazy"><figcaption>Emblème IX · le vieillard et l’arbre</figcaption></figure>
     <textarea id="notebookText" maxlength="500000" placeholder="Impressions, idées, questions…" aria-label="Carnet"></textarea>
     <div class="actions">
       <button id="stamp" type="button" class="secondary"></button>
@@ -244,6 +250,7 @@
 <dialog id="cabinet" aria-label="Cabinet des gravures">
   <form method="dialog">
     <h3>Cabinet des gravures</h3>
+    <figure class="frontis"><img src="img/emblemes/8.webp" alt="" loading="lazy"><figcaption>Emblème VIII · l’œuf et le glaive de feu</figcaption></figure>
     <p id="noGravures">Aucune gravure pour le moment. Dans un livre, touchez « Annoter » puis « Gravure ».</p>
     <div id="shelves"></div>
     <button class="secondary">Fermer</button>
@@ -267,6 +274,7 @@
 <dialog id="everywhere" aria-label="Rechercher partout">
   <form method="dialog" novalidate>
     <h3>Rechercher partout</h3>
+    <figure class="frontis"><img src="img/emblemes/42.webp" alt="" loading="lazy"><figcaption>Emblème XLII · suivre la Nature à la lanterne</figcaption></figure>
     <div class="new-tag">
       <input id="allInput" type="search" maxlength="100" placeholder="Dans les livres et les notes" aria-label="Texte à chercher" autocomplete="off" enterkeyhint="search">
       <button id="allRun" type="button" class="primary">Chercher</button>
@@ -280,6 +288,7 @@
 <dialog id="glossary" aria-label="Glossaire">
   <form method="dialog" novalidate>
     <h3>Glossaire</h3>
+    <figure class="frontis"><img src="img/emblemes/21.webp" alt="" loading="lazy"><figcaption>Emblème XXI · du cercle au carré, au triangle, puis au cercle</figcaption></figure>
     <input id="termFilter" type="search" placeholder="Filtrer" aria-label="Filtrer le glossaire" autocomplete="off">
     <p id="noTerms">Aucun terme à afficher.</p>
     <ul id="termList"></ul>
@@ -307,6 +316,33 @@
   <form method="dialog">
     <h3>Liens de cette page</h3>
     <ul id="linkList"></ul>
+    <button class="secondary">Fermer</button>
+  </form>
+</dialog>
+
+<dialog id="emblems" aria-labelledby="emblemsTitle">
+  <form method="dialog">
+    <h3 id="emblemsTitle"></h3>
+    <p id="emblemsHint"></p>
+    <div id="emblemGrid" class="grid"></div>
+    <div class="actions">
+      <button id="emblemNone" type="button" class="secondary">Revenir au symbole</button>
+      <button class="secondary">Fermer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="emblem" aria-labelledby="emblemTitle">
+  <form method="dialog">
+    <h3 id="emblemTitle"></h3>
+    <img id="emblemImage" alt="">
+    <p id="emblemFrench"></p>
+    <p id="emblemLatin"></p>
+    <div class="actions">
+      <button id="emblemPrevious" type="button" class="secondary">Précédent</button>
+      <button id="emblemNext" type="button" class="secondary">Suivant</button>
+    </div>
+    <button id="emblemPick" type="button" class="primary"></button>
     <button class="secondary">Fermer</button>
   </form>
 </dialog>

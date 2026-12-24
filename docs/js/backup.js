@@ -97,6 +97,7 @@ function record(b) {
     drawings: list(b.drawings).map(drawing).filter(Boolean),
     gravures: list(b.gravures).map(gravure).filter(Boolean),
     notebook: { text: text(b.notebook?.text, 500000), updatedAt: time(b.notebook?.updatedAt) },
+    emblem: Number.isInteger(b.emblem) && b.emblem >= 1 && b.emblem <= 50 ? b.emblem : null,
   };
 }
 
@@ -105,6 +106,7 @@ export const sameBook = (a, b) => a.size === b.size && (a.fileName === b.fileNam
 // Ajoute ce qui manque et garde la version la plus récente : rien n'est effacé.
 export function merge(target, source) {
   let changes = mergeItems(target, source, ['bookmarks', 'highlights', 'drawings', 'gravures']) + mergeNotebook(target, source);
+  if (!target.emblem && source.emblem) { target.emblem = source.emblem; changes++; }
   if ((target.lastPage || 1) === 1) target.lastPage = Math.min(source.lastPage, target.pages);
   return changes;
 }
@@ -131,7 +133,7 @@ export async function importBackup(file) {
       merge(found, source);
       await store.saveBook(found);
       result.restored++;
-    } else if (source.bookmarks.length || source.highlights.length || source.drawings.length || source.gravures.length || source.notebook.text || source.lastPage > 1) {
+    } else if (source.bookmarks.length || source.highlights.length || source.drawings.length || source.gravures.length || source.notebook.text || source.emblem || source.lastPage > 1) {
       const waiting = pending.find((b) => sameBook(b, source));
       if (waiting) { merge(waiting, source); await store.saveBook(waiting); }
       else await store.saveBook({ ...source, id: `attente:${newId()}`, pending: true });

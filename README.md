@@ -8,6 +8,7 @@ recherche dans tous les livres, liens entre passages, carnet général et glossa
 pages scannées (sur l'appareil, avec Tesseract).
 Habillage « vieux traité » : trois ambiances et frontispice tiré d'*Atalanta fugiens*
 (Michael Maier, 1618, numérisation e-rara.ch, domaine public).
+Les 50 emblèmes avec leurs devises traduites, une gravure du jour et un emblème au choix par livre.
 Les livres et les repères restent sur l'appareil.
 
 - `docs/` : l'application, à publier telle quelle (GitHub Pages, dossier `/docs`)

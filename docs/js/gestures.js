@@ -1,11 +1,11 @@
 // Balayage pour tourner la page, deux doigts pour zoomer.
-export function attachGestures(stage, holder, viewer, { turn, zoomed }) {
+export function attachGestures(stage, holder, viewer, { turn, zoomed, swipeAllowed }) {
   let swipe = null;
   let pinch = null;
   const distance = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
 
   stage.addEventListener('touchstart', (event) => {
-    if (event.touches.length === 1 && !pinch) {
+    if (event.touches.length === 1 && !pinch && swipeAllowed()) {
       const t = event.touches[0];
       const max = stage.scrollWidth - stage.clientWidth;
       swipe = { x: t.clientX, y: t.clientY, at: Date.now(),
@@ -43,7 +43,7 @@ export function attachGestures(stage, holder, viewer, { turn, zoomed }) {
       zoomed(viewer.zoom);
       return;
     }
-    if (!swipe || event.type === 'touchcancel') { swipe = null; return; }
+    if (!swipe || event.type === 'touchcancel' || !swipeAllowed()) { swipe = null; return; }
     const t = event.changedTouches[0];
     const dx = t.clientX - swipe.x;
     const dy = t.clientY - swipe.y;

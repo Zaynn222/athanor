@@ -14,13 +14,19 @@
 <main id="library">
   <header class="top">
     <span class="emblem" aria-hidden="true"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="16" r="6"/><path d="M12 10V2M8.5 5h7"/></svg></span>
-    <div class="heading"><h1>Athanor</h1><p>Version d’essai</p></div>
+    <div class="heading"><h1>Athanor</h1><p>Lire, marquer, annoter</p></div>
   </header>
   <div class="shelf">
     <p id="empty" hidden>Aucun livre pour l’instant. Touchez « Ajouter un livre » et choisissez un PDF.</p>
     <ul id="books"></ul>
     <button id="add" class="primary">Ajouter un livre</button>
     <input id="file" type="file" accept="application/pdf,.pdf" hidden>
+    <p id="reminder" role="status" hidden>Pensez à sauvegarder vos repères : ils ne sont que sur cet appareil.</p>
+    <div class="actions">
+      <button id="backup" class="secondary">Sauvegarder mes repères</button>
+      <button id="restore" class="secondary">Restaurer</button>
+    </div>
+    <input id="backupFile" type="file" accept="application/json,.json" hidden>
   </div>
 </main>
 
@@ -33,6 +39,8 @@
   <div class="page-area">
     <div id="stage"><div id="holder"></div></div>
     <div id="ribbons"></div>
+    <div id="zoneHint" hidden><span>Glissez le doigt pour encadrer un passage.</span><button id="zoneDone">Terminé</button></div>
+    <div id="colorBar" hidden><div id="colors"></div><button id="addNote">+ Note</button></div>
     <p id="pageError" role="alert" hidden></p>
     <button id="return" hidden></button>
   </div>
@@ -46,7 +54,8 @@
   <nav class="bar">
     <button id="previous"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Précédente</span></button>
     <button id="mark"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z"/></svg><span>Marquer</span></button>
-    <button id="myMarks"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/></svg><span>Mes rubans</span></button>
+    <button id="highlight" aria-pressed="false"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg><span>Surligner</span></button>
+    <button id="myMarks"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/></svg><span>Repères</span></button>
     <button id="gotoButton"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h13M12 6l6 6-6 6M21 4v16"/></svg><span>Aller à</span></button>
     <button id="next"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg><span>Suivante</span></button>
   </nav>
@@ -63,12 +72,33 @@
   </form>
 </dialog>
 
-<dialog id="marks" aria-label="Mes rubans">
+<dialog id="marks" aria-label="Mes repères">
   <form method="dialog">
-    <h3>Mes rubans</h3>
-    <p id="noMarks">Aucun ruban dans ce livre.</p>
+    <h3>Mes repères</h3>
+    <div id="filters" class="chips"></div>
+    <div id="tagFilters" class="chips"></div>
+    <p id="noMarks">Rien à afficher ici pour le moment.</p>
     <ul id="markList"></ul>
     <button class="secondary">Fermer</button>
+  </form>
+</dialog>
+
+<dialog id="editor" aria-labelledby="editTitle">
+  <form method="dialog">
+    <h3 id="editTitle"></h3>
+    <p id="quote"></p>
+    <div id="editColors" role="group" aria-label="Couleur"></div>
+    <label for="note">Ma note</label>
+    <textarea id="note" rows="4" maxlength="20000"></textarea>
+    <div id="editTags" class="chips" role="group" aria-label="Étiquettes"></div>
+    <div class="new-tag">
+      <input id="newTag" type="text" maxlength="30" placeholder="Nouvelle étiquette" aria-label="Nouvelle étiquette" autocomplete="off">
+      <button id="addTag" type="button" class="secondary">Ajouter</button>
+    </div>
+    <div class="actions">
+      <button class="primary">Fermer</button>
+      <button id="remove" type="button" class="secondary">Effacer</button>
+    </div>
   </form>
 </dialog>
 

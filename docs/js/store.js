@@ -24,7 +24,11 @@ async function run(mode, action) {
   });
 }
 
-export const listBooks = () => run('readonly', (s) => s.getAll());
+const everything = () => run('readonly', (s) => s.getAll());
+export const listBooks = async () => (await everything()).filter((b) => !b.pending);
+// Annotations restaurées dont le PDF n'a pas encore été ajouté.
+export const listPending = async () => (await everything()).filter((b) => b.pending);
+export const deleteRecord = (id) => run('readwrite', (s) => s.delete(id));
 export const getBook = (id) => run('readonly', (s) => s.get(id));
 export const saveBook = (book) => run('readwrite', (s) => s.put(book));
 

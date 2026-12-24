@@ -9,3 +9,12 @@ export const SYMBOLS = {
 export function icon(path, size = 24) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 }
+
+export const COLORS = {
+  or: { label: 'Or', value: '#F2C94C' },
+  bleu: { label: 'Bleu', value: '#8FAEF0' },
+  rouge: { label: 'Rouge', value: '#F09099' },
+  argent: { label: 'Argent', value: '#AFBBD0' },
+};
+
+export const BASE_TAGS = ['Important', 'À revoir'];

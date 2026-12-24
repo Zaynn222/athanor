@@ -3,15 +3,11 @@ import { openPdf } from './pdf.js';
 import { Viewer } from './viewer.js';
 import { attachGestures } from './gestures.js';
 import { SYMBOLS, icon } from './symbols.js';
+import { $, el, newId } from './dom.js';
+import { createAnnotations, ribbonShape } from './annotations.js';
+import { exportBackup, importBackup, adopt, backupOverdue } from './backup.js';
 
-const $ = (id) => document.getElementById(id);
-const el = (tag, props = {}, ...children) => {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-};
 const megabytes = (bytes) => `${(bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0)} Mo`;
-const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 let book = null;     // fiche du livre ouvert
 let loading = null;  // chargement PDF.js en cours
@@ -24,6 +20,7 @@ const viewer = new Viewer($('stage'), $('holder'), {
     measures.renders.push(duration);
     if (measures.renders.length > 50) measures.renders.shift();
     $('pageError').hidden = true;
+    annotations.paint();
   },
   onError(page, error) {
     console.error(error);
@@ -54,22 +51,29 @@ function save() {
   if (book) store.saveBook(book).catch(() => message('Impossible d’enregistrer. Vérifiez la place libre.'));
 }
 
+const annotations = createAnnotations({
+  getBook: () => book, save, viewer, goTo, ask,
+});
+viewer.decorate = () => drawRibbons(viewer.page);
+
 // ---------- Bibliothèque ----------
 
 async function showLibrary() {
   const books = (await store.listBooks()).sort((a, b) => (b.openedAt || b.addedAt) - (a.openedAt || a.addedAt));
   $('empty').hidden = books.length > 0;
+  $('reminder').hidden = !backupOverdue(books);
   $('books').replaceChildren(...books.map((b) => {
     const percent = b.pages > 1 ? Math.round(((b.lastPage - 1) / (b.pages - 1)) * 100) : 100;
+    const count = (b.bookmarks?.length || 0) + (b.highlights?.length || 0);
     const open = el('button', { className: 'book-open' },
       el('span', { className: 'book-title', textContent: b.name }),
-      el('span', { className: 'book-meta', textContent: `Page ${b.lastPage} sur ${b.pages} · ${percent} % · ${megabytes(b.size)}` }),
+      el('span', { className: 'book-meta', textContent: `Page ${b.lastPage} sur ${b.pages} · ${percent} % · ${megabytes(b.size)}${count ? ` · ${count} repère${count > 1 ? 's' : ''}` : ''}` }),
       el('span', { className: 'book-progress' }, el('span', { style: `width:${percent}%` })));
     open.onclick = () => openBook(b.id);
     const remove = el('button', { className: 'icon-button', innerHTML: icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>') });
     remove.setAttribute('aria-label', `Retirer ${b.name}`);
     remove.onclick = async () => {
-      if (!await ask(`Retirer « ${b.name} » ? Ses rubans seront perdus. Votre fichier d’origine n’est pas touché.`, 'Retirer')) return;
+      if (!await ask(`Retirer « ${b.name} » ? Ses rubans, surlignages et notes seront perdus. Votre fichier d’origine n’est pas touché.`, 'Retirer')) return;
       await store.deleteBook(b.id);
       await showLibrary();
     };
@@ -103,8 +107,9 @@ async function importFile(file) {
     const doc = await task.promise.catch((e) => { throw cancelled ? new Error('annulé') : e; });
     await store.saveBook({
       id, name: file.name.replace(/\.pdf$/i, ''), fileName: file.name, size: file.size,
-      pages: doc.numPages, lastPage: 1, zoom: 1, bookmarks: [], addedAt: Date.now(),
+      pages: doc.numPages, lastPage: 1, zoom: 1, bookmarks: [], highlights: [], addedAt: Date.now(),
     });
+    await adopt(await store.getBook(id));
     await task.destroy();
     busy(null);
     await openBook(id);
@@ -131,6 +136,9 @@ async function openBook(id) {
   const record = await store.getBook(id);
   if (!record) return;
   book = record;
+  book.bookmarks ??= [];
+  book.highlights ??= []; // livres ajoutés avec la version d'essai
+  annotations.reset();
   returnPage = null;
   measures.renders = [];
   $('library').hidden = true;
@@ -167,6 +175,8 @@ async function openBook(id) {
 
 function closeBook() {
   openToken++;
+  annotations.reset();
+  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   viewer.close();
   loading?.destroy();
   loading = null;
@@ -196,6 +206,7 @@ function goTo(page, { jump = false } = {}) {
   const target = Math.min(Math.max(1, page), book.pages);
   if (target === viewer.page) return;
   if (jump) returnPage = viewer.page;
+  annotations.pageChanged();
   book.lastPage = target;
   save();
   updateChrome(target);
@@ -204,17 +215,12 @@ function goTo(page, { jump = false } = {}) {
 
 // ---------- Rubans ----------
 
-function ribbonShape(symbol) {
-  const s = SYMBOLS[symbol] || SYMBOLS.soleil;
-  return el('span', { className: 'ribbon-shape', style: `background:${s.color}`, innerHTML: icon(s.path, 24) });
-}
-
 function drawRibbons(page) {
   const here = book.bookmarks.filter((m) => m.page === page);
   $('ribbons').replaceChildren(...here.map((mark) => {
     const button = el('button', { className: 'ribbon' }, ribbonShape(mark.symbol));
     button.setAttribute('aria-label', `Ruban ${mark.name || SYMBOLS[mark.symbol].label}`);
-    button.onclick = openMarks;
+    button.onclick = () => annotations.openList();
     return button;
   }));
 }
@@ -231,33 +237,10 @@ function place(symbol) {
   const same = book.bookmarks.find((m) => m.page === viewer.page && m.symbol === symbol);
   if (same) same.name = name || same.name;
   else book.bookmarks.push({ id: newId(), page: viewer.page, symbol, name, at: Date.now() });
+  book.changedAt = Date.now();
   save();
   drawRibbons(viewer.page);
   $('place').close();
-}
-
-function openMarks() {
-  if (!book) return;
-  const marks = [...book.bookmarks].sort((a, b) => a.page - b.page);
-  $('noMarks').hidden = marks.length > 0;
-  $('markList').replaceChildren(...marks.map((mark) => {
-    const go = el('button', { className: 'mark-go' }, ribbonShape(mark.symbol),
-      el('span', { className: 'mark-text' },
-        el('strong', { textContent: mark.name || SYMBOLS[mark.symbol].label }),
-        el('span', { textContent: `Page ${mark.page}` })));
-    go.onclick = () => { $('marks').close(); goTo(mark.page, { jump: true }); };
-    const remove = el('button', { className: 'icon-button', innerHTML: icon('<path d="M6 6l12 12M18 6L6 18"/>') });
-    remove.setAttribute('aria-label', `Enlever le ruban page ${mark.page}`);
-    remove.onclick = async () => {
-      if (!await ask(`Enlever le ruban de la page ${mark.page} ?`, 'Enlever')) return;
-      book.bookmarks = book.bookmarks.filter((m) => m.id !== mark.id);
-      save();
-      drawRibbons(viewer.page);
-      openMarks();
-    };
-    return el('li', { className: 'mark' }, go, remove);
-  }));
-  if (!$('marks').open) $('marks').showModal();
 }
 
 // ---------- Aller à la page, mesures ----------
@@ -300,7 +283,31 @@ window.addEventListener('popstate', () => { if (!$('reader').hidden) closeBook()
 $('previous').onclick = () => goTo(viewer.page - 1);
 $('next').onclick = () => goTo(viewer.page + 1);
 $('mark').onclick = openPlace;
-$('myMarks').onclick = openMarks;
+$('myMarks').onclick = () => annotations.openList();
+$('backup').onclick = async () => {
+  try {
+    const name = await exportBackup();
+    message(`Sauvegarde créée : ${name}, dans vos Téléchargements.`);
+    await showLibrary();
+  } catch (error) {
+    console.error(error);
+    message('La sauvegarde a échoué.');
+  }
+};
+$('restore').onclick = () => $('backupFile').click();
+$('backupFile').onchange = async (event) => {
+  const [file] = event.target.files;
+  event.target.value = '';
+  if (!file) return;
+  try {
+    const { restored, waiting } = await importBackup(file);
+    message(`Restauration faite : ${restored} livre(s) mis à jour${waiting ? `, ${waiting} en attente de leur PDF` : ''}.`);
+    await showLibrary();
+  } catch (error) {
+    console.error(error);
+    message('Ce fichier n’est pas une sauvegarde Athanor lisible.');
+  }
+};
 $('gotoButton').onclick = openGoTo;
 $('progress').onclick = openGoTo;
 $('return').onclick = () => { const p = returnPage; returnPage = null; goTo(p); };
@@ -330,6 +337,7 @@ document.addEventListener('keydown', (event) => {
 
 attachGestures($('stage'), $('holder'), viewer, {
   turn: (step) => goTo(viewer.page + step),
+  swipeAllowed: () => annotations.canSwipe(),
   zoomed: (zoom) => { if (book) { book.zoom = zoom; save(); } },
 });
 

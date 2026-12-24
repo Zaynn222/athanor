@@ -1,5 +1,6 @@
 import * as pdfjs from '../vendor/pdfjs/pdf.min.mjs';
 
+export const { TextLayer } = pdfjs;
 const asset = (path) => new URL(`../vendor/pdfjs/${path}`, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = asset('pdf.worker.min.mjs');
 

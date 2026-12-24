@@ -1,8 +1,9 @@
-# Athanor — version d'essai
+# Athanor
 
 Lecteur de grands PDF, hors connexion, pour tablette et téléphone Android.
-Les livres et les rubans restent sur l'appareil.
+Rubans, surlignages, notes, étiquettes et sauvegarde.
+Les livres et les repères restent sur l'appareil.
 
 - `docs/` : l'application, à publier telle quelle (GitHub Pages, dossier `/docs`)
 - `tools/build-sw.py` : à relancer après tout changement dans `docs/`
-- `tests/e2e.js` : essais de bout en bout (voir l'en-tête du fichier)
+- `tests/e2e.js`, `tests/annotations.js` : essais de bout en bout (voir l'en-tête de `e2e.js`)

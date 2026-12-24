@@ -34,7 +34,9 @@
   <header class="top">
     <button id="back" class="icon-button" aria-label="Bibliothèque"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v16h-4zM16 5l4-1 1 15-4 1z"/></svg></button>
     <div class="heading"><h2 id="title"></h2></div>
-    <button id="info" class="icon-button" aria-label="Mesures de l’essai"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.1"/></svg></button>
+    <button id="searchButton" class="icon-button" aria-label="Rechercher"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/></svg></button>
+    <button id="notebookButton" class="icon-button" aria-label="Carnet du livre"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5zM8 8h8M8 12h8M8 16h5"/></svg></button>
+    <button id="settingsButton" class="icon-button" aria-label="Affichage"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></button>
   </header>
   <div class="page-area">
     <div id="stage"><div id="holder"></div></div>
@@ -43,6 +45,7 @@
     <div id="colorBar" hidden><div id="colors"></div><button id="addNote">+ Note</button></div>
     <p id="pageError" role="alert" hidden></p>
     <button id="return" hidden></button>
+    <div id="searchChip" hidden><button id="searchAgain"></button><button id="searchClear" aria-label="Effacer la recherche">✕</button></div>
   </div>
   <div class="status">
     <button id="progress" aria-label="Aller à une page">
@@ -111,6 +114,50 @@
       <button class="primary" value="ok">Y aller</button>
       <button class="secondary" value="cancel">Annuler</button>
     </div>
+    <h4 id="outlineTitle"></h4>
+    <ul id="outline"></ul>
+  </form>
+</dialog>
+
+<dialog id="search" aria-label="Rechercher dans le livre">
+  <form method="dialog" novalidate>
+    <h3>Rechercher dans ce livre</h3>
+    <div class="new-tag">
+      <input id="searchInput" type="search" maxlength="100" placeholder="Un mot, une expression" aria-label="Texte à chercher" autocomplete="off" enterkeyhint="search">
+      <button id="searchRun" type="button" class="primary">Chercher</button>
+    </div>
+    <p id="searchStatus" role="status"></p>
+    <ul id="results"></ul>
+    <div class="actions">
+      <button id="clearSearch" type="button" class="secondary" hidden>Effacer la recherche</button>
+      <button class="secondary">Fermer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="notebook" aria-label="Carnet du livre">
+  <form method="dialog">
+    <h3>Carnet de ce livre</h3>
+    <textarea id="notebookText" maxlength="500000" placeholder="Impressions, idées, questions…" aria-label="Carnet"></textarea>
+    <div class="actions">
+      <button id="stamp" type="button" class="secondary"></button>
+      <button class="primary">Fermer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="settings" aria-label="Affichage">
+  <form method="dialog">
+    <h3>Affichage</h3>
+    <div id="themes" class="chips" role="group" aria-label="Couleur des pages">
+      <button type="button" class="chip" data-theme="clair">Clair</button>
+      <button type="button" class="chip" data-theme="sepia">Sépia</button>
+      <button type="button" class="chip" data-theme="nuit">Nuit</button>
+    </div>
+    <label class="toggle"><input id="cropToggle" type="checkbox"> Recadrer les marges</label>
+    <label class="toggle"><input id="awakeToggle" type="checkbox"> Garder l’écran allumé</label>
+    <button id="info" type="button" class="secondary">Mesures de l’appareil</button>
+    <button class="secondary">Fermer</button>
   </form>
 </dialog>
 

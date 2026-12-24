@@ -40,14 +40,15 @@ ul { list-style: none; margin: 0; padding: 0; }
 #stage { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; display: flex; padding: 12px; }
 #stage.with-return { padding-bottom: 72px; }
 #holder { margin: auto; min-width: 40px; min-height: 40px; }
-.sheet { position: relative; background: #fff; border-radius: 4px; box-shadow: 0 10px 30px rgba(0,0,0,0.35); isolation: isolate; }
-.sheet canvas { display: block; border-radius: 4px; }
+.frame { position: relative; overflow: clip; border-radius: 4px; box-shadow: 0 10px 30px rgba(0,0,0,0.35); }
+.sheet { position: absolute; background: #fff; isolation: isolate; }
+.sheet canvas { display: block; }
 .marks { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; }
 .hl { position: absolute; background: var(--c); opacity: 0.75; border-radius: 2px; }
 .hl.zone { opacity: 0.5; border: 2px solid var(--c); }
 .hl.flash { animation: flash 0.6s ease-in-out 4; }
 @keyframes flash { 50% { opacity: 0.2; } }
-.note-badge { position: absolute; right: 3px; width: 20px; height: 20px; margin-top: -10px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--rouge); color: #FFF8EA; }
+.note-badge { position: absolute; right: calc(var(--crop-right) + 3px); width: 20px; height: 20px; margin-top: -10px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--rouge); color: #FFF8EA; }
 .drawing { position: absolute; border: 2px dashed var(--rouge); background: rgba(163, 32, 43, 0.12); pointer-events: none; }
 
 /* Texte invisible posé sur la page, pour la sélection au doigt. */
@@ -144,3 +145,29 @@ dialog textarea { width: 100%; min-height: 96px; padding: 10px 12px; border: 1px
 .mark-note { color: #4D5876; font-style: italic; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .mark-text strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 @media (max-width: 420px) { .dot { width: 44px; height: 44px; } .bar button { font-size: 10.5px; } }
+
+/* Modes de lecture : ils ne changent que l'apparence, jamais le livre. */
+body[data-theme=sepia] .sheet canvas { filter: sepia(0.55) brightness(0.96); }
+body[data-theme=sepia] .sheet { background: #EFE2C4; }
+body[data-theme=nuit] .sheet canvas { filter: invert(0.92) hue-rotate(180deg); }
+body[data-theme=nuit] .sheet { background: #14141A; }
+body[data-theme=nuit] .marks { mix-blend-mode: screen; }
+body[data-theme=nuit] .hl { opacity: 0.4; }
+.found { position: absolute; background: #FF9F2E; opacity: 0.55; border-radius: 2px; outline: 1px solid #B35C00; }
+#searchChip { position: absolute; top: 12px; left: 12px; display: flex; max-width: calc(100% - 100px); border-radius: 24px; background: var(--barre); border: 1px solid var(--argent); box-shadow: 0 4px 14px rgba(0,0,0,0.4); }
+#searchAgain { min-height: 44px; min-width: 0; padding: 6px 6px 6px 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#searchClear { flex: none; width: 46px; min-height: 44px; }
+#zoneHint:not([hidden]) ~ #searchChip { display: none; }
+#results, #outline { display: flex; flex-direction: column; }
+.result { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 10px 0; text-align: left; border-bottom: 1px solid #D9DDE6; overflow-wrap: anywhere; }
+.result mark { background: #FFD08A; color: inherit; }
+dialog h4 { margin: 6px 0 0; font: 700 22px 'Cormorant', serif; color: #14203F; }
+.chapter { display: flex; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 10px 4px; text-align: left; border-bottom: 1px solid #D9DDE6; }
+.chapter span:last-child { flex: none; color: #4D5876; }
+.toggle { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.toggle input { width: 24px; height: 24px; accent-color: var(--rouge); }
+dialog input[type=search] { min-height: 48px; padding: 8px 12px; border: 1px solid var(--argent); border-radius: 10px; background: #fff; }
+#notebook[open] { height: calc(100dvh - 24px); width: min(720px, calc(100vw - 24px)); }
+#notebook form { height: 100%; }
+#notebookText { flex: 1; resize: none; font-size: 18px; line-height: 1.5; }
+@media (max-width: 420px) { .icon-button { width: 44px; } .top { gap: 4px; padding-left: 8px; padding-right: 8px; } .heading h2 { font-size: 20px; } }

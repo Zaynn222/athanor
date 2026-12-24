@@ -34,6 +34,7 @@ function record(b) {
     pages: integer(b.pages, 1), lastPage: integer(b.lastPage, 1),
     bookmarks: list(b.bookmarks).map(mark).filter(Boolean),
     highlights: list(b.highlights).map(highlight).filter(Boolean),
+    notebook: { text: text(b.notebook?.text, 500000), updatedAt: time(b.notebook?.updatedAt) },
   };
 }
 
@@ -49,6 +50,14 @@ export function merge(target, source) {
       if (i < 0) { target[key].push(item); changes++; }
       else if ((item.updatedAt || 0) > (target[key][i].updatedAt || 0)) { target[key][i] = item; changes++; }
     }
+  }
+  // Carnet : si les deux textes diffèrent, on les garde tous les deux.
+  const mine = target.notebook?.text || '';
+  const theirs = source.notebook?.text || '';
+  if (theirs && !mine.includes(theirs)) {
+    const joined = !mine || theirs.includes(mine) ? theirs : `${mine}\n\n— Restauré d’une sauvegarde —\n${theirs}`;
+    target.notebook = { text: joined, updatedAt: Date.now() };
+    changes++;
   }
   if ((target.lastPage || 1) === 1) target.lastPage = Math.min(source.lastPage, target.pages);
   return changes;
@@ -80,7 +89,7 @@ export async function importBackup(file) {
       merge(found, source);
       await store.saveBook(found);
       result.restored++;
-    } else if (source.bookmarks.length || source.highlights.length) {
+    } else if (source.bookmarks.length || source.highlights.length || source.notebook.text) {
       const waiting = pending.find((b) => sameBook(b, source));
       if (waiting) { merge(waiting, source); await store.saveBook(waiting); }
       else await store.saveBook({ ...source, id: `attente:${newId()}`, pending: true });

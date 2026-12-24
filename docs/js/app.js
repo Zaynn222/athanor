@@ -6,6 +6,8 @@ import { SYMBOLS, icon } from './symbols.js';
 import { $, el, newId } from './dom.js';
 import { createAnnotations, ribbonShape } from './annotations.js';
 import { exportBackup, importBackup, adopt, backupOverdue } from './backup.js';
+import { createSearch } from './search.js';
+import { createDisplay, createOutline, createNotebook } from './reading.js';
 
 const megabytes = (bytes) => `${(bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0)} Mo`;
 
@@ -51,9 +53,13 @@ function save() {
   if (book) store.saveBook(book).catch(() => message('Impossible d’enregistrer. Vérifiez la place libre.'));
 }
 
+const search = createSearch({ viewer, goTo, repaint: () => annotations.paint() });
 const annotations = createAnnotations({
-  getBook: () => book, save, viewer, goTo, ask,
+  getBook: () => book, save, viewer, goTo, ask, decorate: (sheet) => search.paint(sheet),
 });
+const display = createDisplay({ viewer });
+const showOutline = createOutline({ viewer, goTo });
+createNotebook({ getBook: () => book, save, viewer });
 viewer.decorate = () => drawRibbons(viewer.page);
 
 // ---------- Bibliothèque ----------
@@ -73,7 +79,7 @@ async function showLibrary() {
     const remove = el('button', { className: 'icon-button', innerHTML: icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>') });
     remove.setAttribute('aria-label', `Retirer ${b.name}`);
     remove.onclick = async () => {
-      if (!await ask(`Retirer « ${b.name} » ? Ses rubans, surlignages et notes seront perdus. Votre fichier d’origine n’est pas touché.`, 'Retirer')) return;
+      if (!await ask(`Retirer « ${b.name} » ? Ses rubans, surlignages, notes et carnet seront perdus. Votre fichier d’origine n’est pas touché.`, 'Retirer')) return;
       await store.deleteBook(b.id);
       await showLibrary();
     };
@@ -143,6 +149,8 @@ async function openBook(id) {
   measures.renders = [];
   $('library').hidden = true;
   $('reader').hidden = false;
+  display.keepAwake();
+  search.reset();
   if (history.state?.view !== 'reader') history.pushState({ view: 'reader' }, '');
   $('title').textContent = book.name;
   $('pageError').hidden = true;
@@ -176,6 +184,7 @@ async function openBook(id) {
 function closeBook() {
   openToken++;
   annotations.reset();
+  search.reset();
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   viewer.close();
   loading?.destroy();
@@ -184,6 +193,7 @@ function closeBook() {
   busy(null);
   $('reader').hidden = true;
   $('library').hidden = false;
+  display.keepAwake();
   showLibrary();
 }
 
@@ -252,7 +262,9 @@ function openGoTo() {
     input.value = viewer.page;
   }
   $('goto').showModal();
+  $('pageNumber').focus();
   $('pageNumber').select();
+  showOutline();
 }
 
 async function openMeasures() {

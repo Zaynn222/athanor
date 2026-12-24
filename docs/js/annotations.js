@@ -10,7 +10,7 @@ export function ribbonShape(symbol) {
   return el('span', { className: 'ribbon-shape', style: `background:${s.color}`, innerHTML: icon(s.path, 24) });
 }
 
-export function createAnnotations({ getBook, save, viewer, goTo, ask }) {
+export function createAnnotations({ getBook, save, viewer, goTo, ask, decorate }) {
   let pending = null;   // passage choisi, en attente d'une couleur
   let editing = null;   // surlignage ouvert dans la fenêtre
   let zoneMode = false;
@@ -42,6 +42,17 @@ export function createAnnotations({ getBook, save, viewer, goTo, ask }) {
           style: `top:${(y + height / 2) * 100}%` }));
       }
     }
+    decorate(page);
+    if (flashId) reveal(layer.querySelector('.flash'));
+  }
+
+  // Amène un repère à l'écran quand la page est zoomée.
+  function reveal(node) {
+    if (!node) return;
+    const a = node.getBoundingClientRect();
+    const b = $('stage').getBoundingClientRect();
+    if (a.top < b.top || a.bottom > b.bottom) $('stage').scrollTop += a.top - b.top - b.height / 3;
+    if (a.left < b.left || a.right > b.right) $('stage').scrollLeft += a.left - b.left - 16;
   }
 
   // ---------- Choisir un passage ----------
@@ -179,7 +190,8 @@ export function createAnnotations({ getBook, save, viewer, goTo, ask }) {
     const my = 6 / box.height;
     const here = book.highlights.filter((h) => h.page === Number(page.dataset.page));
     // La pastille de note, dans la marge, ouvre aussi le surlignage.
-    const badge = here.findLast((h) => h.note && box.right - event.clientX < 30
+    const right = page.parentElement.getBoundingClientRect().right; // bord visible si les marges sont rognées
+    const badge = here.findLast((h) => h.note && right - event.clientX < 30 && right >= event.clientX
       && Math.abs(event.clientY - box.top - (h.rects[0][1] + h.rects[0][3] / 2) * box.height) < 14);
     const hit = badge || here.findLast((h) => h.rects.some(([rx, ry, w, height]) => x >= rx - mx && x <= rx + w + mx && y >= ry - my && y <= ry + height + my));
     if (hit) edit(hit);

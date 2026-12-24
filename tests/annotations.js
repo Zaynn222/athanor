@@ -160,20 +160,27 @@ async function run(name, device) {
   await fresh.close();
 }
 
-// Mise à jour depuis la version d'essai : livres et rubans doivent survivre.
+// Mise à jour depuis une version précédente : livres et repères doivent survivre.
+// BASE = commit de l'ancienne version (par défaut, celle de l'étape 1).
+const BASE = process.env.BASE || '6373b6a';
 async function upgrade() {
-  console.log('\n=== mise à jour depuis la version d’essai ===');
+  console.log(`\n=== mise à jour depuis ${BASE} ===`);
   const { execSync } = require('child_process');
   const current = fs.mkdtempSync(path.join(os.tmpdir(), 'athanor-neuf-'));
   execSync(`cp -r docs/. ${current}/`);
   const restore = () => execSync(`rm -rf docs && cp -r ${current} docs`);
   const errors = [];
   try {
-    execSync('rm -rf docs && git archive b868608 docs | tar x');
+    execSync(`rm -rf docs && git archive ${BASE} docs | tar x`);
     const s = await session({ viewport: { width: 800, height: 1280 }, hasTouch: true, isMobile: true }, errors);
     await s.page.evaluate(() => navigator.serviceWorker.ready);
     await s.add('texte-3000.pdf'); await s.shown(1); await s.jump(12);
     await s.page.click('#mark'); await s.page.click('.choice >> nth=2');
+    const annotated = BASE !== 'b868608'; // la toute première version n'avait pas le surlignage
+    if (annotated) {
+      await s.page.locator('.textLayer span', { hasText: 'ligne 3 de' }).dblclick({ position: { x: 60, y: 8 } });
+      await s.page.click('#addNote'); await s.page.fill('#note', 'à conserver'); await s.page.click('#editor .primary');
+    }
     restore();
     await s.page.close();
     let page = await s.context.newPage();
@@ -183,10 +190,14 @@ async function upgrade() {
     page = await s.context.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(URL_);
-    check(await page.locator('#backup').count() === 1, 'la nouvelle version s’installe après réouverture');
+    check(await page.locator('#searchButton').count() === 1, 'la nouvelle version s’installe après réouverture');
     await page.click('.book-open');
     await page.waitForSelector('.textLayer span', { state: 'attached' });
     check((await page.textContent('#position')).startsWith('Page 12 ') && await page.locator('#ribbons .ribbon').count() === 1, 'livre, page et ruban conservés');
+    if (annotated) {
+      await page.click('#myMarks');
+      check((await page.textContent('.mark-note')) === 'à conserver', 'surlignage et note conservés');
+    }
     check(errors.length === 0, 'aucune erreur', errors.join(' | '));
     await s.close();
   } finally {

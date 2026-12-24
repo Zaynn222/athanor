@@ -14,7 +14,11 @@ class BlobTransport extends pdfjs.PDFDataRangeTransport {
   }
   requestDataRange(begin, end) {
     this.blob.slice(begin, end).arrayBuffer().then(
-      (buffer) => { if (!this.stopped) this.onDataRange(begin, new Uint8Array(buffer)); },
+      (buffer) => {
+        if (this.stopped) return;
+        try { this.onDataRange(begin, new Uint8Array(buffer)); }
+        catch (error) { console.debug('Morceau devenu inutile', error); } // demande abandonnée entre-temps
+      },
       (error) => { if (!this.stopped) this.onError(error); },
     );
   }

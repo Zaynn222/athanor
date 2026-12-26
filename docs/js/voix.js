@@ -53,7 +53,7 @@ function engine() {
     const job = waiting.get(data.id);
     waiting.delete(data.id);
     if (data.error) job?.reject(new Error(data.error));
-    else job?.resolve(wav(data.samples, data.rate));
+    else job?.resolve(wav(data.samples, data.rate, job.pause));
   };
   worker.onerror = (event) => {
     for (const job of waiting.values()) job.reject(new Error(event.message || 'voix'));
@@ -63,10 +63,10 @@ function engine() {
   return worker;
 }
 
-export function synthesize(text, sid) {
+export function synthesize(text, sid, pause = 0) {
   const id = ++next;
   return new Promise((resolve, reject) => {
-    waiting.set(id, { resolve, reject });
+    waiting.set(id, { resolve, reject, pause });
     engine().postMessage({ id, text, sid });
   });
 }
@@ -79,7 +79,9 @@ export function release() {
   waiting.clear();
 }
 
-function wav(samples, rate) {
+function wav(voiced, rate, pause = 0) {
+  const samples = new Float32Array(voiced.length + Math.round(pause * rate));
+  samples.set(voiced);
   let peak = 0;
   for (const s of samples) peak = Math.max(peak, Math.abs(s));
   const gain = Math.min(4, 0.9 / (peak || 1));

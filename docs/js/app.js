@@ -112,6 +112,13 @@ const scan = createScan({
 const speech = createSpeech({
   getBook: () => book, viewer, goTo, scan, message, hold, ask, repaint: () => annotations.paint(),
   recognized: (n) => store.readRecognized(book.id, n), changed: () => save(),
+  // La voix a tourné la page écran éteint : on retient où elle en est.
+  readAway(page) {
+    if (!book) return;
+    book.lastPage = page;
+    if (!book.finished && page === book.pages) book.finished = book.changedAt = Date.now();
+    save();
+  },
 });
 const shared = createShared({
   getBook: () => book, viewer, goTo, openBook, ask, message, saveOpenBook: save,

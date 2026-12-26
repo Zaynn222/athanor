@@ -121,6 +121,7 @@ async function run(name, device) {
   await page.click('.book-open'); await shown(5).catch(() => {});
   await jump(2);
   await page.click('#settingsButton'); await page.click('#readingButton');
+  await page.waitForSelector('#speechSettings[open]');
   await page.uncheck('#readNotes');
   await page.click('#speakers [data-voice=homme]'); await page.click('#confirmOk');
   await page.waitForFunction(() => document.querySelector('#voiceStatus').textContent.includes('sur cet appareil'));
@@ -142,8 +143,53 @@ async function run(name, device) {
   await page.waitForFunction(() => window.__plays.length >= 4, null, { timeout: 90000 });
   check(true, 'les phrases s’enchaînent hors connexion', `(première en ${first}s)`);
   check((await spoken()).length === 0, 'la voix de l’appareil n’est pas utilisée');
-  await page.click('#speechPlay'); await page.click('#speechPlay'); await page.click('#speechNext'); await page.click('#speechStop');
-  check(await page.isHidden('#speechBar'), 'pause, suivant et arrêt');
+  await page.click('#speechStop');
+  check(await page.isHidden('#speechBar'), 'arrêt');
+
+  // ---------- Confort d'écoute ----------
+  const highlighted = () => page.evaluate(() => {
+    const marks = [...document.querySelectorAll('.marks .spoken')];
+    if (!marks.length) return '';
+    const m = marks[0].getBoundingClientRect();
+    const span = [...document.querySelectorAll('.textLayer span')].find((s) => { const r = s.getBoundingClientRect(); return Math.abs(r.top + r.height / 2 - (m.top + m.height / 2)) < r.height / 2 && r.height > 8; });
+    return span?.textContent || '';
+  });
+  await jump(2);
+  await page.click('#listenButton');
+  await page.waitForSelector('.marks .spoken', { state: 'attached' });
+  await page.locator('.textLayer span', { hasText: 'Dupont' }).click();
+  await page.waitForTimeout(300);
+  check((await highlighted()).includes('Dupont'), 'toucher une phrase : la lecture reprend là', await highlighted());
+  await page.screenshot({ path: `${SHOTS}/${name}-phrase.png` });
+  const buttons = await page.$$eval('#speechBar button', (all) => all.map((b) => b.getBoundingClientRect()).map((r) => [r.left, r.right, r.top]));
+  check(buttons.every(([l, r, t]) => l >= 0 && r <= device.viewport.width && Math.abs(t - buttons[0][2]) < 3), 'les boutons tiennent sur une ligne');
+
+  // Minuterie : le temps écoulé, la lecture s'arrête à la fin de la phrase.
+  await page.click('#speechTimer');
+  check((await page.textContent('#speechTimer')) === '10’', 'minuterie réglée sur 10 minutes');
+  await page.evaluate(() => { const now = Date.now; window.__shift = 11 * 60000; Date.now = () => now() + window.__shift; });
+  await page.waitForFunction(() => document.querySelector('#speechPlay').textContent === '▶', null, { timeout: 30000 });
+  check((await page.textContent('#toast')).includes('minuterie'), 'la minuterie arrête la lecture');
+  await page.evaluate(() => { window.__shift = 0; });
+
+  // Écran éteint : le navigateur ne dessine plus rien, la voix continue et tourne les pages.
+  await page.click('#speechRate'); await page.click('#speechRate'); await page.click('#speechRate'); await page.click('#speechRate'); await page.click('#speechRate');
+  await page.click('#speechPlay');
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    window.__raf = window.requestAnimationFrame; window.requestAnimationFrame = () => 0;
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => window.__hidden ? 'hidden' : 'visible' });
+    window.__hidden = true; document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForFunction(() => /Page [35]/.test(navigator.mediaSession.metadata?.album), null, { timeout: 90000 });
+  check(await page.getAttribute('#holder canvas', 'aria-label') === 'Page 2', 'écran éteint : la voix avance sans dessiner la page', await page.evaluate(() => navigator.mediaSession.metadata.album));
+  const album = await page.evaluate(() => navigator.mediaSession.metadata.album);
+  await page.click('#speechPlay'); // pause depuis l'écran verrouillé
+  await page.evaluate(() => { window.requestAnimationFrame = window.__raf; window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); });
+  await shown(Number(album.slice(5)));
+  await page.waitForSelector('.marks .spoken', { state: 'attached' });
+  check(true, 'écran rallumé : la bonne page, la phrase entourée', album);
+  await page.click('#speechStop');
 
   check(outside.length === 0, 'aucune connexion à un autre site', outside[0] || '');
   check(errors.length === 0, 'aucune erreur ni alerte', errors.slice(0, 4).join(' | '));

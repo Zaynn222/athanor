@@ -1,10 +1,11 @@
 // Lecture à voix haute, phrase par phrase, avec la phrase en cours entourée sur la page.
 import { $, el } from './dom.js';
 import { prepare } from './prononciation.js';
-import { skipped, edgeShapes, withoutMarks } from './texte-seul.js';
+import { skipped, edgeShapes, linesOf, withoutMarks } from './texte-seul.js';
 import * as voix from './voix.js';
 
 const RATES = [0.8, 1, 1.2, 1.5, 2];
+const TIMERS = [0, 10, 20, 30, 45, 60]; // minutes avant l'arrêt
 const LONGEST = 220; // Chrome coupe les phrases trop longues, et la voix se fabrique plus vite par petits bouts
 // Un point après ces mots ne termine pas la phrase.
 const NOT_AN_END = /(?<![\p{L}])(?:\p{Lu}|p|pp|cf|chap|vol|fig|trad|éd|av|ap|MM|Dr|St|J\.-C(?=\.\s+\p{Ll}))\.$/u;
@@ -92,7 +93,7 @@ export const ownWords = () => JSON.parse(localStorage.getItem('dico') || '[]');
 export const ranges = (text) => String(text || '').split(/[,;]/).map((part) => part.match(/^\s*(\d+)\s*(?:[-–à]\s*(\d+))?\s*$/))
   .filter(Boolean).map((m) => [Number(m[1]), Number(m[2] || m[1])]).filter(([a, b]) => a <= b);
 
-export function createSpeech({ getBook, viewer, goTo, scan, recognized, message, hold, repaint, ask, changed }) {
+export function createSpeech({ getBook, viewer, goTo, scan, recognized, message, hold, repaint, ask, changed, readAway }) {
   const synth = window.speechSynthesis;
   const player = new Audio();
   let active = false;
@@ -103,7 +104,12 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
   let current = null;
   let backwards = false;
   let carried = false; // le début de la page suivante a déjà été lu avec la fin de la précédente
-  let breath = null; // silence entre deux phrases
+  let away = false;      // écran éteint : la lecture a continué sans dessiner les pages
+  let scannedBook = false;
+  let timer = 0;         // minutes choisies
+  let deadline = 0;
+  let clock = null;
+  let asked = 0;         // numéro de la dernière préparation d'une page hors écran
   let downloading = false;
   let installed = false;
   let rate = Number(localStorage.getItem('rate')) || 1;
@@ -121,7 +127,6 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
 
   function silence() {
     current = null;
-    clearTimeout(breath);
     synth?.cancel();
     player.pause();
   }
@@ -132,6 +137,17 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
     $('speechPlay').setAttribute('aria-label', playing ? 'Pause' : 'Reprendre');
     $('speechRate').textContent = `${String(rate).replace('.', ',')} ×`;
     $('listenButton').setAttribute('aria-pressed', String(active));
+    const left = deadline ? Math.max(1, Math.ceil((deadline - Date.now()) / 60000)) : 0;
+    $('speechTimer').textContent = left ? `${left}’` : '⏾';
+    $('speechTimer').setAttribute('aria-label', left ? `Arrêt dans ${left} minutes` : 'Arrêter après un moment');
+    if (navigator.mediaSession) navigator.mediaSession.playbackState = !active ? 'none' : playing ? 'playing' : 'paused';
+  }
+
+  // Commandes sur l'écran verrouillé et les écouteurs.
+  function announce() {
+    if (!navigator.mediaSession || !window.MediaMetadata) return;
+    navigator.mediaSession.metadata = new MediaMetadata({ title: getBook().name, artist: 'Athanor', album: `Page ${page}`,
+      artwork: [{ src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }] });
   }
 
   // Ce que la voix dira (la page, elle, ne change pas).
@@ -141,11 +157,13 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
     return prepare(text, { own: ownWords(), builtIn: athanor });
   }
 
+  const breathAfter = (text) => (finished(text) ? 0.38 : 0.12);
+
   function sound(text, voice) {
     const key = `${voice} ${text}`;
     let made = sounds.get(key);
     if (!made) {
-      made = voix.synthesize(text, voix.SPEAKERS[voice]);
+      made = voix.synthesize(text, voix.SPEAKERS[voice], breathAfter(text));
       made.catch(() => sounds.delete(key));
       sounds.set(key, made);
       if (sounds.size > 8) sounds.delete(sounds.keys().next().value);
@@ -174,11 +192,9 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
       if (player.src) URL.revokeObjectURL(player.src);
       player.src = URL.createObjectURL(blob);
       player.playbackRate = rate; // la hauteur de la voix ne change pas
-      player.onended = () => {
-        if (current !== token) return;
-        breath = setTimeout(() => move(1), (finished(text) ? 380 : 120) / rate);
-      };
+      player.onended = () => { if (current === token) advance(); };
       await player.play();
+      announce();
       // On fabrique déjà les phrases suivantes pour enchaîner sans attendre.
       for (const following of sentences.slice(index + 1, index + 3)) {
         const next = words(following, true);
@@ -196,7 +212,7 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang || 'fr-FR';
     utterance.rate = rate;
-    utterance.onend = () => { if (current === utterance) move(1); };
+    utterance.onend = () => { if (current === utterance) advance(); };
     utterance.onerror = (event) => {
       if (current === utterance) failed(event.error, 'La voix n’a pas pu parler. Vérifiez qu’une voix française est installée sur l’appareil.');
     };
@@ -204,9 +220,33 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
     synth.speak(utterance);
   }
 
+  // La page suit la voix : la phrase en cours reste à l'écran.
   function show() {
+    if (away) return;
     repaint();
-    $('holder').querySelector('.spoken')?.scrollIntoView({ block: 'nearest' });
+    const mark = $('holder').querySelector('.spoken');
+    if (!mark) return;
+    const view = $('stage').getBoundingClientRect();
+    const at = mark.getBoundingClientRect();
+    if (at.top < view.top || at.bottom > view.bottom - view.height * 0.12) mark.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  // Une phrase vient de se terminer.
+  function advance() {
+    if (deadline && Date.now() >= deadline) {
+      setTimer(0);
+      pause();
+      return message('La minuterie a arrêté la lecture.');
+    }
+    move(1);
+  }
+
+  function setTimer(minutes) {
+    timer = minutes;
+    deadline = minutes ? Date.now() + minutes * 60000 : 0;
+    clearInterval(clock);
+    clock = minutes ? setInterval(draw, 15000) : null;
+    draw();
   }
 
   // Première page à lire à partir de « n », selon les pages choisies pour ce livre. 0 : il n'y en a plus.
@@ -223,15 +263,17 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
   }
 
   function turn(step) {
-    const target = readable(viewer.page + step, step);
+    const here = away ? page : viewer.page;
+    const target = readable(here + step, step);
     if (!target) {
-      message(step > 0 && viewer.page < getBook().pages ? 'Fin des pages à lire.' : 'Fin du livre.');
+      message(step > 0 && here < getBook().pages ? 'Fin des pages à lire.' : 'Fin du livre.');
       return pause();
     }
     silence();
     sentences = [];
     backwards = step < 0;
-    if (target !== viewer.page + step) carried = false;
+    if (target !== (away ? page : viewer.page) + step) carried = false;
+    if (document.visibilityState === 'hidden' && own()) return readHidden(target, step);
     goTo(target);
   }
 
@@ -241,7 +283,7 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
     // En quittant la page avec sa dernière phrase complétée, on saute le début déjà lu.
     if (step > 0 && index === sentences.length - 1 && sentences[index].tail) carried = true;
     if (next >= sentences.length) return turn(1);
-    if (next < 0 && viewer.page > 1) return turn(-1);
+    if (next < 0 && page > 1) return turn(-1);
     index = Math.max(0, next);
     show();
     speak();
@@ -255,6 +297,13 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
     return sets;
   }
 
+  // Les morceaux d'une page hors écran, sans ce qui ne se lit pas.
+  async function clean(doc, n, scanned) {
+    const items = await itemsOfPage(doc, n, recognized);
+    const out = skipped(items, { neighbours: await around(doc, n), notes: readSettings().notes, scanned });
+    return items.filter((i) => !out.has(i));
+  }
+
   // Les phrases de la page affichée, sans les numéros, titres répétés et notes.
   async function gather(sheet, n) {
     const doc = viewer.doc;
@@ -262,13 +311,14 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
     const neighbours = await around(doc, n);
     const items = itemsOnScreen(sheet);
     const omit = new Set([...skipped(items, { neighbours, notes: readSettings().notes, scanned })].map((i) => i.span));
-    const found = sentencesOf(sheet.querySelector('.textLayer'), omit);
-    // Une phrase à cheval sur deux pages est lue d'un seul souffle.
+    return joinNext(sentencesOf(sheet.querySelector('.textLayer'), omit), doc, n, scanned);
+  }
+
+  // Une phrase à cheval sur deux pages est lue d'un seul souffle.
+  async function joinNext(found, doc, n, scanned) {
     const last = found.at(-1);
     if (last && !finished(last.text) && readable(n + 1, 1) === n + 1) {
-      const items2 = await itemsOfPage(doc, n + 1, recognized);
-      const out = skipped(items2, { neighbours: await around(doc, n + 1), notes: readSettings().notes, scanned });
-      let rest = items2.filter((i) => !out.has(i)).map((i) => i.text).join(' ').replace(/\s+/g, ' ').trim();
+      let rest = (await clean(doc, n + 1, scanned)).map((i) => i.text).join(' ').replace(/\s+/g, ' ').trim();
       const [first] = cut(rest);
       if (first) {
         rest = rest.slice(...first);
@@ -281,15 +331,55 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
     return found;
   }
 
+  // Écran éteint : le navigateur ne dessine plus les pages, on lit directement leur texte.
+  async function readHidden(n, step) {
+    const doc = viewer.doc;
+    const mine = ++asked;
+    const skipFirst = carried && step > 0;
+    carried = false;
+    away = true;
+    page = n;
+    sentences = [];
+    readAway(n);
+    const lines = linesOf(await clean(doc, n, scannedBook));
+    let text = '';
+    for (const line of lines) text = /\p{L}-$/u.test(text) ? text.slice(0, -1) + line.text : `${text} ${line.text}`.trim();
+    let found = cut(text).map(([from, to]) => ({ text: text.slice(from, to).trim(), places: [] })).filter((s) => /[\p{L}\p{N}]/u.test(s.text));
+    found = await joinNext(found, doc, n, scannedBook);
+    if (mine !== asked || !active || !away || doc !== viewer.doc) return;
+    sentences = found;
+    index = step < 0 ? Math.max(0, found.length - 1) : skipFirst ? 1 : 0;
+    if (index >= found.length) {
+      if (!found.length && scannedBook) return pause(); // page à reconnaître : on attend l'écran
+      return turn(step);
+    }
+    backwards = false;
+    speak();
+  }
+
+  // L'écran revient : on affiche la page où en est la voix.
+  function comeBack() {
+    if (!away) return;
+    if (viewer.page !== page) return goTo(page);
+    away = false;
+    rendered(page);
+  }
+
+  const letters = (text) => text.toLowerCase().replace(/[^\p{L}]+/gu, '');
+
   // Appelé à chaque page affichée.
   async function rendered(n) {
-    if (!active) return;
+    if (!active || (away && n !== page)) return;
     const sheet = $('holder').querySelector('.sheet');
-    if (n === page && sentences.length) { // zoom ou recadrage : on continue
+    scannedBook = sheet.dataset.text === 'non';
+    away = false;
+    if (n === page && sentences.length) { // zoom, recadrage, retour à l'écran : on continue
       const same = await gather(sheet, n);
       if (!active || !sheet.isConnected) return;
+      const start = letters(sentences[index]?.text || '').slice(0, 24);
+      const found = same.findIndex((s) => start && letters(s.text).startsWith(start));
       sentences = same;
-      index = Math.min(index, sentences.length - 1);
+      index = found >= 0 ? found : Math.max(0, Math.min(index, sentences.length - 1));
       return show();
     }
     silence();
@@ -318,6 +408,7 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
 
   function pause() {
     playing = false;
+    asked++;
     silence();
     hold('speech', false);
     draw();
@@ -327,6 +418,7 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
     playing = true;
     hold('speech', true);
     draw();
+    if (away && sentences.length) return speak();
     const target = readable(viewer.page, 1);
     if (!target) return turn(1);
     if (target !== viewer.page) {
@@ -341,6 +433,8 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
   function stop() {
     if (!active) return;
     active = false;
+    away = false;
+    setTimer(0);
     pause();
     sentences = [];
     sounds.clear();
@@ -388,12 +482,9 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
     play();
   }
 
-  // Entoure la phrase en cours.
-  function paint(sheet) {
-    const sentence = active && sentences[index];
-    if (!sentence || Number(sheet.dataset.page) !== page || !sentence.places.length) return;
-    const box = sheet.getBoundingClientRect();
-    const marks = sheet.querySelector('.marks');
+  // Les rectangles qu'occupe une phrase sur la page.
+  function rectsOf(sentence) {
+    const rects = [];
     let from = 0;
     for (let i = 1; i <= sentence.places.length; i++) {
       if (i < sentence.places.length && sentence.places[i][0] === sentence.places[from][0]) continue;
@@ -402,12 +493,37 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
         const range = document.createRange();
         range.setStart(node, start);
         range.setEnd(node, Math.min(node.length, sentence.places[i - 1][1] + 1));
-        for (const r of range.getClientRects()) {
-          marks.append(el('div', { className: 'spoken', style: `left:${(r.left - box.left) / box.width * 100}%;top:${(r.top - box.top) / box.height * 100}%;width:${r.width / box.width * 100}%;height:${r.height / box.height * 100}%` }));
-        }
+        rects.push(...range.getClientRects());
       }
       from = i;
     }
+    return rects;
+  }
+
+  // Entoure la phrase en cours.
+  function paint(sheet) {
+    const sentence = active && sentences[index];
+    if (!sentence || Number(sheet.dataset.page) !== page) return;
+    const box = sheet.getBoundingClientRect();
+    sheet.querySelector('.marks').append(...rectsOf(sentence).map((r) => el('div', { className: 'spoken',
+      style: `left:${(r.left - box.left) / box.width * 100}%;top:${(r.top - box.top) / box.height * 100}%;width:${r.width / box.width * 100}%;height:${r.height / box.height * 100}%` })));
+  }
+
+  // Un toucher sur une phrase : la lecture reprend là.
+  function touched(x, y) {
+    const sheet = $('holder').querySelector('.sheet');
+    if (!active || !sheet || Number(sheet.dataset.page) !== page) return;
+    const found = sentences.findIndex((s) => rectsOf(s).some((r) => x >= r.left - 3 && x <= r.right + 3 && y >= r.top - 4 && y <= r.bottom + 4));
+    if (found < 0) return;
+    index = found;
+    backwards = false;
+    if (!playing) {
+      playing = true;
+      hold('speech', true);
+      draw();
+    }
+    show();
+    speak();
   }
 
   // ---------- Réglages de la lecture ----------
@@ -496,6 +612,22 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
     speakWithDevice(spoken);
   };
 
+  $('holder').addEventListener('click', (event) => {
+    const { clientX, clientY } = event;
+    // Après les surlignages : s'ils ouvrent une fenêtre, ou si l'on annote, la voix ne bouge pas.
+    setTimeout(() => {
+      if (document.querySelector('dialog[open]') || $('highlight').getAttribute('aria-pressed') === 'true' || !document.getSelection().isCollapsed) return;
+      touched(clientX, clientY);
+    });
+  });
+  $('speechTimer').onclick = () => {
+    const next = TIMERS[(TIMERS.indexOf(timer) + 1) % TIMERS.length];
+    setTimer(next);
+    message(next ? `La lecture s’arrêtera dans ${next} minutes.` : 'Minuterie arrêtée.');
+  };
+  for (const [action, run] of [['play', () => active && play()], ['pause', () => active && pause()], ['stop', () => stop()], ['previoustrack', () => move(-1)], ['nexttrack', () => move(1)]]) {
+    try { navigator.mediaSession?.setActionHandler(action, run); } catch { /* commande inconnue de ce navigateur */ }
+  }
   $('listenButton').onclick = () => (active ? stop() : start());
   $('speechOptions').onclick = openSettings;
   $('readingButton').onclick = () => { $('settings').close(); openSettings(); };
@@ -513,8 +645,14 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
   };
   $('voice').onchange = () => { localStorage.setItem('voice', $('voice').value); restart(); };
   synth?.addEventListener?.('voiceschanged', () => { if ($('speechSettings').open) drawSettings(); });
-  // Application quittée : la voix se tait, on reprendra à la même phrase.
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && playing) pause(); });
+  // Écran éteint : les voix d'Athanor continuent ; la voix de l'appareil, elle, ne le peut pas.
+  document.addEventListener('visibilitychange', () => {
+    if (!active) return;
+    if (document.visibilityState === 'visible') return comeBack();
+    if (!playing) return;
+    if (!own()) return pause();
+    if (!sentences.length || page !== viewer.page) readHidden(viewer.page, 1); // la page n'avait pas fini de s'afficher
+  });
 
   return { rendered, paint, stop };
 }

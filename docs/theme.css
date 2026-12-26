@@ -251,3 +251,32 @@ body[data-mood="blanc"] #furnace { color: var(--metal); }
 #speechBar { flex-wrap: nowrap; }
 @media (max-width: 420px) { #speechBar { gap: 8px; } #speechBar button, #speechBar #speechPlay { width: 41px; min-width: 41px; height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .marks .spoken { animation: none; } }
+
+/* ---------- Grand écran ---------- */
+#facing { display: none; }
+.page-area.spread #stage { left: 50%; }
+.page-area.spread:not(.active-right) #stage { left: 0; right: 50%; }
+.page-area.spread #facing { display: flex; position: absolute; top: 0; bottom: 0; left: 0; right: 50%; overflow: hidden; padding: 12px; cursor: pointer; }
+.page-area.spread:not(.active-right) #facing { left: 50%; right: 0; }
+#facing > .frame { margin: auto; flex: none; }
+/* Les deux pages se rejoignent au milieu, comme un livre ouvert. */
+.page-area.spread.active-right #holder, .page-area.spread:not(.active-right) #facing > .frame { margin-left: 0; }
+.page-area.spread.active-right #facing > .frame, .page-area.spread:not(.active-right) #holder { margin-right: 0; }
+.page-area.spread:not(.active-right) #ribbons { right: calc(50% + 28px); }
+
+#dropHint { position: fixed; inset: 12px; z-index: 30; display: flex; align-items: center; justify-content: center; border: 3px dashed var(--gold); border-radius: 12px; background: rgba(5, 7, 15, 0.85); color: #F3EAD6; font: 500 26px 'Cinzel', serif; pointer-events: none; }
+#dropHint[hidden] { display: none; }
+
+@media (hover: hover) and (pointer: fine) {
+  button:not(:disabled) { cursor: pointer; }
+  button:not(:disabled):hover { filter: brightness(1.18); }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+}
+@media (min-width: 900px) and (hover: hover) and (pointer: fine) {
+  .shelf { max-width: 1040px; }
+  #books { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
+  .bar { justify-content: center; }
+  .bar button { flex: 0 1 140px; min-height: 52px; }
+  dialog { width: min(640px, calc(100vw - 32px)); }
+  #daily { justify-content: center; }
+}

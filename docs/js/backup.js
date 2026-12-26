@@ -124,13 +124,35 @@ export function merge(target, source) {
   return changes;
 }
 
-export async function exportBackup() {
+async function backupText() {
   const all = [...await store.listBooks(), ...await store.listPending()];
   const data = { app: 'athanor', version: 1, exportedAt: new Date().toISOString(), books: all.map(record).filter(Boolean), shared: sharedRecord(await store.getShared()), words: wordsRecord(JSON.parse(localStorage.getItem('dico') || '[]')) };
+  return JSON.stringify(data);
+}
+
+export async function exportBackup() {
   const name = `athanor-sauvegarde-${today()}.json`;
-  download(new Blob([JSON.stringify(data)], { type: 'application/json' }), name);
+  download(new Blob([await backupText()], { type: 'application/json' }), name);
   localStorage.setItem('lastBackup', String(Date.now()));
   return name;
+}
+
+// Vers un autre appareil, par le menu de partage quand il existe (fichier « texte » : le seul accepté partout).
+// Rend 'partage', 'fichier' (rangé dans les Téléchargements) ou null (envoi abandonné).
+export async function shareBackup() {
+  const file = new File([await backupText()], `athanor-notes-${today()}.txt`, { type: 'text/plain' });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Mes notes Athanor' }); }
+    catch (error) {
+      if (error.name === 'AbortError') return null;
+      throw error;
+    }
+    localStorage.setItem('lastBackup', String(Date.now()));
+    return 'partage';
+  }
+  download(file, file.name);
+  localStorage.setItem('lastBackup', String(Date.now()));
+  return 'fichier';
 }
 
 export async function importBackup(file) {

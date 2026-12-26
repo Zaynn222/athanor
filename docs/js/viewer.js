@@ -82,7 +82,7 @@ export class Viewer {
   }
 
   key() {
-    return `${this.stage.clientWidth}x${this.zoom.toFixed(3)}x${window.devicePixelRatio}x${this.crop}`;
+    return `${this.stage.clientWidth}x${this.fit ? this.stage.clientHeight : ''}x${this.zoom.toFixed(3)}x${window.devicePixelRatio}x${this.crop}`;
   }
 
   entry(number) {
@@ -123,7 +123,11 @@ export class Viewer {
     const crop = this.crop ? await this.box(page, number, entry) : WHOLE;
     if (entry.cancelled) throw new Error('annulé');
     const base = page.getViewport({ scale: 1 });
-    const width = Math.max(100, this.stage.clientWidth - 24) * this.zoom / crop.w;
+    let width = Math.max(100, this.stage.clientWidth - 24) * this.zoom / crop.w;
+    if (this.fit) { // grand écran : au zoom 1, la page entière tient dans la fenêtre
+      const tall = (this.stage.clientHeight - 24) / (base.height * crop.h) * base.width * this.zoom;
+      width = Math.max(100, Math.min(width, tall));
+    }
     const viewport = page.getViewport({ scale: width / base.width });
     let ratio = Math.min(window.devicePixelRatio || 1, 2);
     ratio = Math.min(ratio, Math.sqrt(MAX_PIXELS / (viewport.width * viewport.height)),

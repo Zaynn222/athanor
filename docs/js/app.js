@@ -5,7 +5,7 @@ import { attachGestures } from './gestures.js';
 import { SYMBOLS, icon } from './symbols.js';
 import { $, el, newId } from './dom.js';
 import { createAnnotations, ribbonShape } from './annotations.js';
-import { exportBackup, importBackup, adopt, backupOverdue } from './backup.js';
+import { exportBackup, shareBackup, importBackup, adopt, backupOverdue } from './backup.js';
 import { createSearch } from './search.js';
 import { createScan } from './scan.js';
 import { createSpeech } from './speech.js';
@@ -15,6 +15,7 @@ import { createEverywhere } from './everywhere.js';
 import { createEmblems, emblemUrl, isEmblem, roman } from './emblems.js';
 import { showPlanet, waxSeal, stamp } from './adornments.js';
 import { createFurnace } from './furnace.js';
+import { createBigScreen } from './grand-ecran.js';
 import { createGravures, gravureImage } from './gravures.js';
 import { buildDocument, hasNotes, hasShared } from './docx.js';
 import { download, today } from './download.js';
@@ -36,6 +37,7 @@ const viewer = new Viewer($('stage'), $('holder'), {
     annotations.paint();
     scan.draw();
     speech.rendered(page);
+    bigScreen.update();
   },
   onError(page, error) {
     console.error(error);
@@ -260,6 +262,7 @@ async function openBook(id, startPage) {
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   if (book?.id !== id) { speech.stop(); scan.reset(); }
   annotations.reset();
+  bigScreen.empty();
   viewer.close(); // on peut venir d'un autre livre ouvert, en suivant un lien
   book = record;
   book.bookmarks ??= [];
@@ -303,6 +306,7 @@ async function openBook(id, startPage) {
 }
 
 function closeBook() {
+  bigScreen.empty();
   openToken++;
   speech.stop();
   scan.reset();
@@ -343,18 +347,21 @@ function goTo(page, { jump = false } = {}) {
   if (target === viewer.page) return;
   if (jump) returnTo = { page: viewer.page };
   // Arrivé au bout en tournant les pages (pas en sautant à la fin) : le livre reçoit son sceau.
-  else if (!book.finished && target === book.pages && viewer.page === target - 1) {
-    book.finished = Date.now();
-    book.changedAt = book.finished;
-    stamp(document.querySelector('.page-area'));
-    message('Livre achevé : il reçoit son sceau de cire.');
-  }
+  else if (target === book.pages && viewer.page === target - 1) finishBook();
   annotations.pageChanged();
   book.lastPage = target;
   save();
   updateChrome(target);
   viewer.show(target);
   shared.pageChanged(); // après le changement de page
+}
+
+function finishBook() {
+  if (!book || book.finished) return;
+  book.finished = book.changedAt = Date.now();
+  save();
+  stamp(document.querySelector('.page-area'));
+  message('Livre achevé : il reçoit son sceau de cire.');
 }
 
 // ---------- Rubans ----------
@@ -430,8 +437,9 @@ $('file').onchange = async (event) => {
 $('add').onclick = () => $('file').click();
 $('back').onclick = () => history.back();
 window.addEventListener('popstate', () => { if (!$('reader').hidden) closeBook(); });
-$('previous').onclick = () => goTo(viewer.page - 1);
-$('next').onclick = () => goTo(viewer.page + 1);
+const bigScreen = createBigScreen({ getBook: () => book, viewer, goTo, addBook: importFile, restore, reachedEnd: finishBook, message });
+$('previous').onclick = () => bigScreen.turn(-1);
+$('next').onclick = () => bigScreen.turn(1);
 $('mark').onclick = openPlace;
 $('myMarks').onclick = () => annotations.openList();
 $('cabinetButton').onclick = () => gravures.gallery();
@@ -450,7 +458,9 @@ $('restore').onclick = () => $('backupFile').click();
 $('backupFile').onchange = async (event) => {
   const [file] = event.target.files;
   event.target.value = '';
-  if (!file) return;
+  if (file) await restore(file);
+};
+async function restore(file) {
   try {
     const { restored, waiting } = await importBackup(file);
     message(`Restauration faite : ${restored} livre(s) mis à jour${waiting ? `, ${waiting} en attente de leur PDF` : ''}.`);
@@ -458,6 +468,16 @@ $('backupFile').onchange = async (event) => {
   } catch (error) {
     console.error(error);
     message('Ce fichier n’est pas une sauvegarde Athanor lisible.');
+  }
+}
+$('send').onclick = async () => {
+  try {
+    const sent = await shareBackup();
+    if (sent === 'fichier') message('Fichier créé dans vos Téléchargements : envoyez-le à l’autre appareil, puis touchez « Restaurer ».');
+    if (sent) await showLibrary();
+  } catch (error) {
+    console.error(error);
+    message('L’envoi a échoué. Essayez « Sauvegarder mes repères ».');
   }
 };
 $('gotoButton').onclick = openGoTo;
@@ -486,14 +506,8 @@ $('choices').replaceChildren(...Object.entries(SYMBOLS).map(([key, s]) => {
   return button;
 }));
 
-document.addEventListener('keydown', (event) => {
-  if ($('reader').hidden || document.querySelector('dialog[open]')) return;
-  if (event.key === 'ArrowRight' || event.key === 'PageDown') goTo(viewer.page + 1);
-  if (event.key === 'ArrowLeft' || event.key === 'PageUp') goTo(viewer.page - 1);
-});
-
 attachGestures($('stage'), $('holder'), viewer, {
-  turn: (step) => goTo(viewer.page + step),
+  turn: (step) => bigScreen.turn(step),
   swipeAllowed: () => annotations.canSwipe(),
   zoomed: (zoom) => { if (book) { book.zoom = zoom; save(); } },
 });
@@ -504,6 +518,7 @@ new ResizeObserver(() => {
   resizeTimer = setTimeout(() => {
     const current = viewer.cache.get(viewer.page);
     if (viewer.doc && current && current.key !== viewer.key()) viewer.refresh();
+    bigScreen.update();
   }, 250);
 }).observe($('stage'));
 

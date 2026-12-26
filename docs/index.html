@@ -52,9 +52,7 @@
     <div class="actions">
       <button id="backup" class="medal"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6"/></svg><span>Sauvegarder mes repères</span></button>
       <button id="restore" class="medal"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 108-8c-3 0-5 1.5-6.5 3.5M5 3v5h5"/></svg><span>Restaurer</span></button>
-    </div>
-    <div class="actions">
-      <button id="send" class="medal"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3L3 10l7 3 3 7z"/><path d="M10 13l5-5"/></svg><span>Envoyer mes notes à un autre appareil</span></button>
+      <button id="send" class="medal"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3L3 10l7 3 3 7z"/><path d="M10 13l5-5"/></svg><span>Envoyer mes notes</span></button>
     </div>
     <input id="backupFile" type="file" accept="application/json,.json,text/plain,.txt" hidden>
     <h4>Entre mes livres</h4>
@@ -250,12 +248,15 @@
       <button type="button" class="chip" data-mood="rouge">Œuvre au rouge</button>
     </div>
     <label class="toggle"><input id="fireToggle" type="checkbox"> Le crépitement du fourneau</label>
+    <div id="fits" class="chips" role="group" aria-label="Taille de la page">
+      <button type="button" class="chip" data-fit="page">Page entière</button>
+      <button type="button" class="chip" data-fit="width">Pleine largeur</button>
+    </div>
     <label id="spreadRow" class="toggle" hidden><input id="spreadToggle" type="checkbox"> Deux pages côte à côte</label>
     <label class="toggle"><input id="cropToggle" type="checkbox"> Recadrer les marges</label>
     <label class="toggle"><input id="awakeToggle" type="checkbox"> Garder l’écran allumé</label>
     <button id="readingButton" type="button" class="secondary">Réglages de la lecture à voix haute</button>
     <button id="scanBook" type="button" class="secondary">Reconnaître le texte du livre (pages scannées)</button>
-    <button id="info" type="button" class="secondary">Mesures de l’appareil</button>
     <button class="secondary">Fermer</button>
   </form>
 </dialog>
@@ -270,6 +271,12 @@
       <button type="button" class="chip" data-voice="appareil">Voix de l’appareil</button>
     </div>
     <p id="voiceStatus" role="status"></p>
+    <h4>Les silences</h4>
+    <div id="breaths" class="chips" role="group" aria-label="Pauses">
+      <button type="button" class="chip" data-breath="0.6">Courts</button>
+      <button type="button" class="chip" data-breath="1">Normaux</button>
+      <button type="button" class="chip" data-breath="2">Longs</button>
+    </div>
     <label id="voiceRow" hidden>Voix de l’appareil <select id="voice"></select></label>
     <h4>Ce qui est lu dans ce livre</h4>
     <p>Les numéros de page, les titres répétés et les notes du bas sont sautés.</p>
@@ -294,14 +301,6 @@
     </div>
     <ul id="wordList"></ul>
     <button class="primary">Fermer</button>
-  </form>
-</dialog>
-
-<dialog id="measures" aria-label="Mesures de l’essai">
-  <form method="dialog">
-    <h3>Mesures de l’essai</h3>
-    <p id="measureText"></p>
-    <button class="secondary">Fermer</button>
   </form>
 </dialog>
 

@@ -280,3 +280,31 @@ body[data-mood="blanc"] #furnace { color: var(--metal); }
   dialog { width: min(640px, calc(100vw - 32px)); }
   #daily { justify-content: center; }
 }
+
+/* ---------- Corrections ---------- */
+/* La barre noir, blanc, rouge se lit. */
+.phases { font-size: 14px; }
+.phases span { line-height: 28px; }
+@media (max-width: 420px) { .phases { font-size: 11px; } }
+@media (min-width: 700px) and (min-height: 800px) { .phases { font-size: 16px; } .phases span { line-height: 32px; } }
+/* Des boutons assez grands pour le doigt sur téléphone. */
+@media (max-width: 420px) { .seal { width: 44px; height: 44px; margin-left: 6px; font-size: 21px; } .book .icon-button { width: 44px; } }
+/* Trois boutons de sauvegarde sur la même ligne. */
+#library .actions .medal { flex: 1 1 0; min-width: 0; }
+/* Fenêtres hautes : « Fermer » reste toujours visible. */
+#settings form > button:last-child, #speechSettings form > button:last-child { position: sticky; bottom: 0; flex: none; }
+@media (max-height: 800px) {
+  #settings form, #speechSettings form { gap: 8px; padding: 14px 20px; }
+  #settings button.secondary, #settings .chip { min-height: 40px; }
+  #settings .toggle { min-height: 32px; }
+}
+/* Plein écran : il ne reste que la page. */
+#reader.immersive > .top, #reader.immersive > .status, #reader.immersive > .bar { display: none; }
+/* Ordinateur : des barres plus fines, la page plus grande. */
+@media (min-width: 900px) and (max-height: 800px) and (hover: hover) and (pointer: fine) {
+  #reader .top { min-height: 0; padding-top: 2px; padding-bottom: 2px; }
+  #reader .status { padding: 2px 16px; }
+  #reader .track { display: none; }
+  #reader .bar { padding: 0; }
+  #reader .bar button { flex-direction: row; min-height: 40px; gap: 8px; }
+}

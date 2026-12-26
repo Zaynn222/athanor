@@ -5,7 +5,7 @@ import { COLORS } from './symbols.js';
 
 const mouse = window.matchMedia('(hover: hover) and (pointer: fine)');
 
-export function createBigScreen({ getBook, viewer, goTo, addBook, restore, reachedEnd, message }) {
+export function createBigScreen({ getBook, viewer, display, goTo, addBook, restore, reachedEnd, message }) {
   const area = document.querySelector('.page-area');
   const facing = $('facing');
   let shown = null;
@@ -24,8 +24,12 @@ export function createBigScreen({ getBook, viewer, goTo, addBook, restore, reach
   };
 
   function layout() {
-    viewer.fit = mouse.matches && window.innerWidth >= 900; // page entière à l'écran
-    area.classList.toggle('spread', spread());
+    const whole = display.fit() ? display.fit() === 'page' : mouse.matches && window.innerWidth >= 900;
+    viewer.fit = whole;
+    for (const chip of $('fits').children) chip.setAttribute('aria-pressed', String((chip.dataset.fit === 'page') === whole));
+    const doc = viewer.doc;
+    const alone = doc && !partner(viewer.page, doc.numPages); // couverture ou dernière page : au milieu
+    area.classList.toggle('spread', spread() && !alone);
     $('spreadRow').hidden = !wide();
     $('spreadToggle').checked = spread();
   }
@@ -163,6 +167,14 @@ export function createBigScreen({ getBook, viewer, goTo, addBook, restore, reach
     else if (/\.(json|txt)$/i.test(file.name)) await restore(file);
     else message('Déposez un livre au format PDF, ou une sauvegarde Athanor.');
   });
+
+  for (const chip of $('fits').children) {
+    chip.onclick = () => {
+      display.setFit(chip.dataset.fit);
+      layout();
+      if (viewer.doc) viewer.refresh().then(update);
+    };
+  }
 
   $('spreadToggle').onchange = () => {
     choice = $('spreadToggle').checked;

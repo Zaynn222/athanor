@@ -103,7 +103,6 @@ async function run(name, device, throttle) {
   check(true, 'livre de 3000 pages : saut à la fin', `${await timed(() => jump(99999), 3000)}s`);
   check(await page.isDisabled('#next'), 'pas de page après la dernière');
   await jump(1500); await shown(1500);
-  await page.click('#settingsButton'); await page.click('#info'); console.log(await page.textContent('#measureText')); await page.click('#measures button'); await page.click('#settings button:has-text("Fermer")');
   await page.screenshot({ path: `${SHOTS}/${name}-texte.png` });
   await page.click('#back');
 

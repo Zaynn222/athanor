@@ -86,7 +86,7 @@ async function itemsOfPage(doc, n, recognized) {
   return lines.map(([top, height, words]) => ({ text: words.map((w) => w[0]).join(' '), top, height }));
 }
 
-export const readSettings = () => ({ voice: null, notes: false, ...JSON.parse(localStorage.getItem('lecture') || '{}') });
+export const readSettings = () => ({ voice: null, notes: false, breath: 1, ...JSON.parse(localStorage.getItem('lecture') || '{}') });
 export const ownWords = () => JSON.parse(localStorage.getItem('dico') || '[]');
 
 // « 3-5, 9 » → [[3, 5], [9, 9]]
@@ -110,6 +110,7 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
   let deadline = 0;
   let clock = null;
   let asked = 0;         // numéro de la dernière préparation d'une page hors écran
+  let preparedPage = 0;
   let downloading = false;
   let installed = false;
   let rate = Number(localStorage.getItem('rate')) || 1;
@@ -157,13 +158,22 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
     return prepare(text, { own: ownWords(), builtIn: athanor });
   }
 
-  const breathAfter = (text) => (finished(text) ? 0.38 : 0.12);
+  // Silence après une phrase ; plus long à la fin d'un paragraphe (un blanc ou un retrait la sépare de la suivante).
+  function breathAfter(i, list = sentences) {
+    const sentence = list[i];
+    if (!finished(sentence.text + (sentence.tail || ''))) return 0.12 * readSettings().breath;
+    const next = list[i + 1];
+    const here = next && sentence.places.length ? rectsOf(sentence).at(-1) : null;
+    const after = here && next.places.length ? rectsOf(next)[0] : null;
+    const paragraph = after && after.top - here.bottom > here.height * 0.9;
+    return (paragraph ? 0.8 : 0.38) * readSettings().breath;
+  }
 
-  function sound(text, voice) {
-    const key = `${voice} ${text}`;
+  function sound(text, voice, breath = 0.38) {
+    const key = `${voice} ${text}`; // un changement de pauses vide la réserve
     let made = sounds.get(key);
     if (!made) {
-      made = voix.synthesize(text, voix.SPEAKERS[voice], breathAfter(text));
+      made = voix.synthesize(text, voix.SPEAKERS[voice], breath);
       made.catch(() => sounds.delete(key));
       sounds.set(key, made);
       if (sounds.size > 8) sounds.delete(sounds.keys().next().value);
@@ -187,7 +197,7 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
     if (!voice) return speakWithDevice(text);
     const token = current = {};
     try {
-      const blob = await sound(text, voice);
+      const blob = await sound(text, voice, breathAfter(index));
       if (current !== token) return;
       if (player.src) URL.revokeObjectURL(player.src);
       player.src = URL.createObjectURL(blob);
@@ -196,13 +206,36 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
       await player.play();
       announce();
       // On fabrique déjà les phrases suivantes pour enchaîner sans attendre.
-      for (const following of sentences.slice(index + 1, index + 3)) {
-        const next = words(following, true);
-        if (/[\p{L}\p{N}]/u.test(next)) sound(next, voice).catch(() => {});
-      }
+      for (let i = index + 1; i < Math.min(sentences.length, index + 3); i++) prepareSound(sentences, i, voice);
+      if (index >= sentences.length - 2) prepareNextPage(voice).catch((e) => console.warn('Page suivante', e));
     } catch (error) {
       if (current === token) failed(error, 'La voix n’a pas pu parler. Choisissez « Voix de l’appareil » dans les réglages de lecture.');
     }
+  }
+
+  function prepareSound(list, i, voice) {
+    const next = words(list[i], true);
+    if (/[\p{L}\p{N}]/u.test(next)) sound(next, voice, breathAfter(i, list)).catch(() => {});
+  }
+
+  // La première phrase de la page suivante est fabriquée d'avance : pas de blanc quand la page tourne.
+  async function prepareNextPage(voice) {
+    const doc = viewer.doc;
+    const n = readable(page + 1, 1);
+    if (!n || n === preparedPage) return;
+    preparedPage = n;
+    const found = await textSentences(doc, n);
+    const first = n === page + 1 && sentences.at(-1)?.tail ? 1 : 0;
+    if (active && doc === viewer.doc && found[first]) prepareSound(found, first, voice);
+  }
+
+  // Les phrases d'une page qui n'est pas à l'écran.
+  async function textSentences(doc, n) {
+    const lines = linesOf(await clean(doc, n, scannedBook));
+    let text = '';
+    for (const line of lines) text = /\p{L}-$/u.test(text) ? text.slice(0, -1) + line.text : `${text} ${line.text}`.trim();
+    const found = cut(text).map(([from, to]) => ({ text: text.slice(from, to).trim(), places: [] })).filter((s) => /[\p{L}\p{N}]/u.test(s.text));
+    return joinNext(found, doc, n, scannedBook);
   }
 
   function speakWithDevice(text) {
@@ -341,11 +374,7 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
     page = n;
     sentences = [];
     readAway(n);
-    const lines = linesOf(await clean(doc, n, scannedBook));
-    let text = '';
-    for (const line of lines) text = /\p{L}-$/u.test(text) ? text.slice(0, -1) + line.text : `${text} ${line.text}`.trim();
-    let found = cut(text).map(([from, to]) => ({ text: text.slice(from, to).trim(), places: [] })).filter((s) => /[\p{L}\p{N}]/u.test(s.text));
-    found = await joinNext(found, doc, n, scannedBook);
+    const found = await textSentences(doc, n);
     if (mine !== asked || !active || !away || doc !== viewer.doc) return;
     sentences = found;
     index = step < 0 ? Math.max(0, found.length - 1) : skipFirst ? 1 : 0;
@@ -438,6 +467,7 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
     pause();
     sentences = [];
     sounds.clear();
+    preparedPage = 0;
     voix.release();
     page = 0;
     carried = false;
@@ -532,6 +562,7 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
 
   function restart() {
     sounds.clear();
+    preparedPage = 0;
     if (!active) return;
     silence();
     sentences = [];
@@ -549,6 +580,7 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
     if (chosen()) $('voice').value = chosen().voiceURI;
     $('voiceStatus').textContent = installed ? 'Les voix d’Athanor sont sur cet appareil.' : `Femme et Homme : environ ${voix.SIZE_MB} Mo à télécharger une fois.`;
     $('readNotes').checked = readSettings().notes;
+    for (const chip of $('breaths').children) chip.setAttribute('aria-pressed', String(Number(chip.dataset.breath) === readSettings().breath));
     const book = getBook();
     $('readFrom').value = book?.reading?.from || '';
     $('readTo').value = book?.reading?.to || '';
@@ -591,6 +623,9 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
       drawSettings();
       restart();
     };
+  }
+  for (const chip of $('breaths').children) {
+    chip.onclick = () => { save({ breath: Number(chip.dataset.breath) }); drawSettings(); restart(); };
   }
   $('readNotes').onchange = () => { save({ notes: $('readNotes').checked }); restart(); };
   for (const id of ['readFrom', 'readTo', 'readSkip']) $(id).onchange = savePages;

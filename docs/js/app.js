@@ -27,12 +27,9 @@ let loading = null;  // chargement PDF.js en cours
 let openToken = 0;
 let fresh = null;  // ruban qui vient d'être posé
 let returnTo = null; // où revenir : { page } ou { page, bookId, name }
-const measures = { openMs: 0, renders: [] };
 
 const viewer = new Viewer($('stage'), $('holder'), {
-  onRendered(page, duration) {
-    measures.renders.push(duration);
-    if (measures.renders.length > 50) measures.renders.shift();
+  onRendered(page) {
     $('pageError').hidden = true;
     annotations.paint();
     scan.draw();
@@ -270,7 +267,6 @@ async function openBook(id, startPage) {
   book.drawings ??= [];
   book.gravures ??= [];
   returnTo = null;
-  measures.renders = [];
   $('library').hidden = true;
   $('reader').hidden = false;
   display.keepAwake();
@@ -280,7 +276,6 @@ async function openBook(id, startPage) {
   $('pageError').hidden = true;
   updateChrome(book.lastPage);
   busy('Ouverture…');
-  const started = performance.now();
   loading?.destroy();
   let task;
   try {
@@ -292,7 +287,6 @@ async function openBook(id, startPage) {
     if (token !== openToken) return;
     await viewer.setDocument(doc, book.lastPage, book.zoom);
     if (token !== openToken) return;
-    measures.openMs = performance.now() - started;
     book.openedAt = Date.now();
     save();
     busy(null);
@@ -307,6 +301,7 @@ async function openBook(id, startPage) {
 
 function closeBook() {
   bigScreen.empty();
+  immerse(false);
   openToken++;
   speech.stop();
   scan.reset();
@@ -412,20 +407,6 @@ function openGoTo() {
   showOutline();
 }
 
-async function openMeasures() {
-  const r = measures.renders;
-  const average = r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0;
-  const kept = await navigator.storage.persisted?.();
-  $('measureText').textContent = [
-    `Livre : ${book.pages} pages, ${megabytes(book.size)}`,
-    `Ouverture : ${(measures.openMs / 1000).toFixed(1)} s`,
-    `Préparation d’une page, en moyenne : ${(average / 1000).toFixed(2)} s`,
-    `Page la plus lente : ${(Math.max(0, ...r) / 1000).toFixed(2)} s`,
-    `Stockage protégé : ${kept ? 'oui' : 'non'}`,
-    `Écran : ${window.innerWidth} × ${window.innerHeight}, densité ${window.devicePixelRatio}`,
-  ].join('\n');
-  $('measures').showModal();
-}
 
 // ---------- Branchements ----------
 
@@ -437,7 +418,25 @@ $('file').onchange = async (event) => {
 $('add').onclick = () => $('file').click();
 $('back').onclick = () => history.back();
 window.addEventListener('popstate', () => { if (!$('reader').hidden) closeBook(); });
-const bigScreen = createBigScreen({ getBook: () => book, viewer, goTo, addBook: importFile, restore, reachedEnd: finishBook, message });
+const bigScreen = createBigScreen({ getBook: () => book, viewer, display, goTo, addBook: importFile, restore, reachedEnd: finishBook, message });
+// Un toucher au milieu de la page masque les barres ; un autre les rend. Sans gêner surlignages, voix ni sélection.
+let selected = false;
+let hinted = false;
+const immerse = (on) => $('reader').classList.toggle('immersive', on);
+$('stage').addEventListener('pointerdown', () => { selected = !document.getSelection().isCollapsed; });
+$('stage').addEventListener('click', (event) => {
+  const { clientX } = event;
+  setTimeout(() => {
+    const box = $('stage').getBoundingClientRect();
+    if (selected || !document.getSelection().isCollapsed || document.querySelector('dialog[open]')) return;
+    if (!$('speechBar').hidden || !$('zoneHint').hidden || !$('colorBar').hidden) return;
+    if (clientX < box.left + box.width * 0.25 || clientX > box.right - box.width * 0.25) return;
+    const on = !$('reader').classList.contains('immersive');
+    immerse(on);
+    if (on && !hinted) message('Touchez la page pour faire revenir les barres.');
+    hinted ||= on;
+  });
+});
 $('previous').onclick = () => bigScreen.turn(-1);
 $('next').onclick = () => bigScreen.turn(1);
 $('mark').onclick = openPlace;
@@ -488,7 +487,6 @@ $('return').onclick = async () => {
   if (!back.bookId) return goTo(back.page);
   await openBook(back.bookId, back.page);
 };
-$('info').onclick = openMeasures;
 // « Entrée » sur le clavier range le clavier au lieu de fermer la fenêtre sans poser le ruban.
 $('markName').onkeydown = (event) => {
   if (event.key === 'Enter') { event.preventDefault(); event.target.blur(); }

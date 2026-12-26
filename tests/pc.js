@@ -41,7 +41,8 @@ async function run(name, viewport) {
   check(true, 'un PDF déposé sur la fenêtre s’ouvre');
   check(await fits(), 'la page entière tient à l’écran');
   await facing(0);
-  check((await box('#holder .frame')).x >= viewport.width / 2 - 2, 'la couverture est à droite, seule');
+  const cover = await box('#holder .frame');
+  check(Math.abs(cover.x + cover.width / 2 - viewport.width / 2) < 6, 'la couverture est au milieu, seule');
 
   await page.keyboard.press('ArrowRight'); await shown(2); await facing(3);
   const left = await box('#holder .frame'), right = await box('#facing .frame');

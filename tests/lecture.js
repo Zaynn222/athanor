@@ -37,6 +37,14 @@ async function session(device) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'athanor-'));
   const context = await chromium.launchPersistentContext(dir, { ...device, acceptDownloads: true, args: ['--autoplay-policy=no-user-gesture-required'] });
   await context.addInitScript(fakeVoice);
+  await context.addInitScript(() => { // ce que la voix fabrique, et la page affichée à ce moment
+    window.__made = [];
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (data, ...rest) {
+      if (data?.text) window.__made.push([data.text, document.querySelector('#holder canvas')?.getAttribute('aria-label')]);
+      return post.call(this, data, ...rest);
+    };
+  });
   const page = context.pages()[0];
   page.setDefaultTimeout(120000);
   const errors = [], outside = [];
@@ -145,6 +153,30 @@ async function run(name, device) {
   check((await spoken()).length === 0, 'la voix de l’appareil n’est pas utilisée');
   await page.click('#speechStop');
   check(await page.isHidden('#speechBar'), 'arrêt');
+
+  // Pauses réglables, et première phrase de la page suivante fabriquée avant de tourner.
+  const firstLength = async (breath) => {
+    await jump(2);
+    await page.click('#settingsButton'); await page.click('#readingButton');
+    await page.waitForSelector('#speechSettings[open]');
+    await page.click(`#breaths [data-breath="${breath}"]`);
+    await page.click('#speechSettings button:has-text("Fermer")');
+    await page.evaluate(() => { window.__plays.length = 0; window.__made.length = 0; });
+    await page.click('#listenButton');
+    await page.waitForFunction(() => window.__plays.length >= 1);
+    const length = await page.evaluate(() => window.__plays[0]);
+    return length;
+  };
+  const short = await firstLength(0.6);
+  await page.click('#speechStop');
+  const long = await firstLength(2);
+  check(long - short > 0.25, 'pauses longues : plus de silence', `${short.toFixed(2)} s contre ${long.toFixed(2)} s`);
+  await page.waitForFunction(() => window.__made.some(([text, shownPage]) => /^le mercure monte/i.test(text) && shownPage === 'Page 2'), null, { timeout: 90000 });
+  check(true, 'la page suivante est préparée avant d’y arriver');
+  await page.click('#speechStop');
+  await page.click('#settingsButton'); await page.click('#readingButton');
+  await page.click('#breaths [data-breath="1"]');
+  await page.click('#speechSettings button:has-text("Fermer")');
 
   // ---------- Confort d'écoute ----------
   const highlighted = () => page.evaluate(() => {

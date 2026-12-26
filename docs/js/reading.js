@@ -1,7 +1,7 @@
 // Confort de lecture : apparence, écran allumé et sommaire.
 import { $, el } from './dom.js';
 
-const settings = { theme: 'clair', crop: false, awake: true, mood: 'noir', splash: true };
+const settings = { theme: 'clair', crop: false, awake: true, mood: 'noir', splash: true, fit: null };
 const BARS = { noir: '#0B1026', blanc: '#E4D8BC', rouge: '#3A0C12' }; // couleur de la barre du système
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('reading') || '{}'));
@@ -84,7 +84,10 @@ export function createDisplay({ viewer }) {
   for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => { if (reading()) keepAwake(); }, { passive: true });
   apply();
   splash();
-  return { keepAwake, hold };
+  // Page entière ou pleine largeur ; sans choix : entière sur ordinateur.
+  const fit = () => settings.fit;
+  const setFit = (value) => change({ fit: value });
+  return { keepAwake, hold, fit, setFit };
 }
 
 export function createOutline({ viewer, goTo }) {

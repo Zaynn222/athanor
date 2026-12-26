@@ -7,6 +7,7 @@ const check = (ok, label, extra = '') => { if (!ok) failures++; console.log(`${o
 
 // On observe le son : moteurs créés, étincelles lancées, volume demandé.
 const listen = () => {
+  localStorage.setItem('lecture', '{"voice":"appareil"}');
   const Real = window.AudioContext;
   window.__audio = { contexts: [], sparks: 0, levels: [] };
   window.AudioContext = class extends Real {

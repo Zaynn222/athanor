@@ -9,6 +9,7 @@ pages scannées (sur l'appareil, avec Tesseract).
 Habillage « vieux traité » : trois ambiances et frontispice tiré d'*Atalanta fugiens*
 (Michael Maier, 1618, numérisation e-rara.ch, domaine public).
 Les 50 emblèmes avec leurs devises traduites, une gravure du jour et un emblème au choix par livre.
+Voix femme et homme intégrées (Piper UPMC, CC BY-SA 4.0), lecture du texte seul (numéros, titres répétés et notes sautés), pages à lire et dictionnaire de prononciation.
 Planète du jour, sceau de cire sur les livres achevés, crépitement du fourneau (calculé par l'appareil).
 Les livres et les repères restent sur l'appareil.
 

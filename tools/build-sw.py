@@ -3,6 +3,8 @@ import hashlib, json, pathlib
 
 root = pathlib.Path(__file__).resolve().parent.parent / 'docs'
 files = sorted(p for p in root.rglob('*') if p.is_file() and p.name not in ('sw.js', '.nojekyll') and 'LICENSE' not in p.name)
+# Les voix (lourdes) sont téléchargées à la demande par l'application, pas à l'installation.
+files = [p for p in files if p.parent != root / 'vendor' / 'voix']
 digest = hashlib.sha256()
 for p in files:
     digest.update(p.relative_to(root).as_posix().encode())
@@ -40,11 +42,22 @@ self.addEventListener('activate', (event) => {{
     .then(() => self.clients.claim()));
 }});
 
+// En-têtes qui autorisent le calcul sur plusieurs cœurs (la voix en a besoin). Tout vient de la même adresse.
+function isolated(response) {{
+  if (!response || !response.ok || response.type === 'opaque') return response;
+  const headers = new Headers(response.headers);
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+  headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
+  return new Response(response.body, {{ status: response.status, statusText: response.statusText, headers }});
+}}
+
 self.addEventListener('fetch', (event) => {{
   if (event.request.method !== 'GET') return;
-  event.respondWith(caches.open(event.request.url.includes('/img/emblemes/') ? PICTURES : CACHE)
+  const url = event.request.url;
+  event.respondWith(caches.open(url.includes('/vendor/voix/') ? 'voix-1' : url.includes('/img/emblemes/') ? PICTURES : CACHE)
     .then((cache) => cache.match(event.request, {{ ignoreSearch: true }}))
-    .then((hit) => hit || fetch(event.request)));
+    .then((hit) => hit || fetch(event.request))
+    .then(isolated));
 }});
 """)
 print(len(assets), 'fichiers')

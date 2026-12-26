@@ -235,3 +235,12 @@ body[data-mood="blanc"] #furnace { color: var(--metal); }
 #furnace:not(.lit) .flame { opacity: 0.75; }
 @media (min-width: 700px) and (min-height: 700px) { #furnace svg { width: 60px; height: 75px; } }
 @media (prefers-reduced-motion: reduce) { #furnace .flame, .ribbon.drop, .frame.turn { animation: none; } .stamp { display: none; } }
+
+/* Réglages de la lecture. */
+#speechSettings h4 { margin: 8px 0 0; }
+#speechSettings input[type=number] { width: 7em; min-height: 44px; }
+#speechSettings .new-tag { align-items: center; }
+#speechSettings .new-tag label { flex: 1; }
+#wordList { list-style: none; margin: 0; padding: 0; }
+#wordList li { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid rgba(184,154,94,0.5); }
+#speechBar { gap: 10px; }

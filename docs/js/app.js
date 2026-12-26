@@ -110,7 +110,8 @@ const scan = createScan({
   recognized: (n) => { search.forget(n); viewer.forget(n); },
 });
 const speech = createSpeech({
-  getBook: () => book, viewer, goTo, scan, message, hold, repaint: () => annotations.paint(),
+  getBook: () => book, viewer, goTo, scan, message, hold, ask, repaint: () => annotations.paint(),
+  recognized: (n) => store.readRecognized(book.id, n), changed: () => save(),
 });
 const shared = createShared({
   getBook: () => book, viewer, goTo, openBook, ask, message, saveOpenBook: save,

@@ -1,0 +1,6 @@
+Voix « Femme » et « Homme » : modèle Piper fr_FR-upmc-medium (https://github.com/rhasspy/piper),
+entraîné sur les données UPMC (https://github.com/marytts/upmc-pierre-data), CC BY-SA 4.0
+(http://creativecommons.org/licenses/by-sa/4.0/).
+Prononciation : piper-phonemize et eSpeak NG, GPL-3.0 (https://github.com/rhasspy/piper-phonemize,
+https://github.com/espeak-ng/espeak-ng), compilés par @diffusionstudio/piper-wasm 1.0.0.
+Calcul : ONNX Runtime Web 1.31.1, MIT, (c) Microsoft Corporation.

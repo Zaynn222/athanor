@@ -7,6 +7,7 @@ const check = (ok, label, extra = '') => { if (!ok) failures++; console.log(`${o
 
 // Chromium d'essai n'a pas de voix : on en simule une, qui « parle » quand l'essai le demande.
 const fakeVoice = () => {
+  localStorage.setItem('lecture', '{"voice":"appareil"}');
   const spoken = []; let current = null;
   const voice = { name: 'Français', voiceURI: 'fr', lang: 'fr-FR', localService: true };
   Object.defineProperty(window, 'speechSynthesis', { value: {

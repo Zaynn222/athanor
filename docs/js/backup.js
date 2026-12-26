@@ -87,6 +87,15 @@ function mergeItems(target, source, keys) {
   return changes;
 }
 
+function pagesToRead(r) {
+  if (!r || typeof r !== 'object') return null;
+  const page = (n) => (Number.isInteger(n) && n > 0 ? n : undefined);
+  return { from: page(r.from), to: page(r.to), skip: text(r.skip, 300) };
+}
+
+const wordsRecord = (words) => (Array.isArray(words) ? words : []).slice(0, 500)
+  .filter((w) => Array.isArray(w) && typeof w[0] === 'string' && typeof w[1] === 'string').map((w) => [text(w[0], 40), text(w[1], 60)]);
+
 function record(b) {
   if (!b || typeof b.fileName !== 'string' || !Number.isFinite(b.size)) return null;
   return {
@@ -98,6 +107,7 @@ function record(b) {
     gravures: list(b.gravures).map(gravure).filter(Boolean),
     notebook: { text: text(b.notebook?.text, 500000), updatedAt: time(b.notebook?.updatedAt) },
     finished: time(b.finished) || null,
+    reading: pagesToRead(b.reading),
     emblem: Number.isInteger(b.emblem) && b.emblem >= 1 && b.emblem <= 50 ? b.emblem : null,
   };
 }
@@ -107,6 +117,7 @@ export const sameBook = (a, b) => a.size === b.size && (a.fileName === b.fileNam
 // Ajoute ce qui manque et garde la version la plus récente : rien n'est effacé.
 export function merge(target, source) {
   let changes = mergeItems(target, source, ['bookmarks', 'highlights', 'drawings', 'gravures']) + mergeNotebook(target, source);
+  if (!target.reading && source.reading) { target.reading = source.reading; changes++; }
   if (!target.finished && source.finished) { target.finished = source.finished; changes++; }
   if (!target.emblem && source.emblem) { target.emblem = source.emblem; changes++; }
   if ((target.lastPage || 1) === 1) target.lastPage = Math.min(source.lastPage, target.pages);
@@ -115,7 +126,7 @@ export function merge(target, source) {
 
 export async function exportBackup() {
   const all = [...await store.listBooks(), ...await store.listPending()];
-  const data = { app: 'athanor', version: 1, exportedAt: new Date().toISOString(), books: all.map(record).filter(Boolean), shared: sharedRecord(await store.getShared()) };
+  const data = { app: 'athanor', version: 1, exportedAt: new Date().toISOString(), books: all.map(record).filter(Boolean), shared: sharedRecord(await store.getShared()), words: wordsRecord(JSON.parse(localStorage.getItem('dico') || '[]')) };
   const name = `athanor-sauvegarde-${today()}.json`;
   download(new Blob([JSON.stringify(data)], { type: 'application/json' }), name);
   localStorage.setItem('lastBackup', String(Date.now()));
@@ -135,13 +146,17 @@ export async function importBackup(file) {
       merge(found, source);
       await store.saveBook(found);
       result.restored++;
-    } else if (source.bookmarks.length || source.highlights.length || source.drawings.length || source.gravures.length || source.notebook.text || source.emblem || source.finished || source.lastPage > 1) {
+    } else if (source.bookmarks.length || source.highlights.length || source.drawings.length || source.gravures.length || source.notebook.text || source.emblem || source.finished || source.reading || source.lastPage > 1) {
       const waiting = pending.find((b) => sameBook(b, source));
       if (waiting) { merge(waiting, source); await store.saveBook(waiting); }
       else await store.saveBook({ ...source, id: `attente:${newId()}`, pending: true });
       result.waiting++;
     }
   }
+  // Le dictionnaire de prononciation : on ajoute les mots qui manquent.
+  const words = wordsRecord(JSON.parse(localStorage.getItem('dico') || '[]'));
+  for (const [word, spoken] of wordsRecord(data.words)) if (!words.some(([w]) => w.toLowerCase() === word.toLowerCase())) words.push([word, spoken]);
+  localStorage.setItem('dico', JSON.stringify(words));
   const shared = sharedRecord(await store.getShared());
   const incoming = sharedRecord(data.shared);
   if (hasShared(incoming)) {

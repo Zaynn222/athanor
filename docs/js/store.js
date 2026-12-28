@@ -1,5 +1,6 @@
 // Stockage local : les PDF dans le système de fichiers privé (OPFS),
 // les informations (dernière page, rubans) dans IndexedDB.
+import { orderLines } from './colonnes.js';
 const DB = 'athanor';
 let dbPromise;
 
@@ -144,7 +145,7 @@ export async function readRecognized(id, page) {
   try {
     const handle = await (await folder('ocr')).getFileHandle(scanName(id, page));
     const lines = JSON.parse(await (await handle.getFile()).text());
-    return Array.isArray(lines) ? lines : null;
+    return Array.isArray(lines) ? orderLines(lines) : null; // double page : colonne par colonne
   } catch {
     return null; // pas encore reconnue, ou fichier abîmé
   }

@@ -1,9 +1,17 @@
 // Repère ce qui ne fait pas partie du texte : numéros de page, titres répétés, notes de bas de page et appels de note.
-// Chaque morceau : { text, top, height } en proportion de la page (et tout ce qu'on veut retrouver ensuite).
+// Chaque morceau : { text, top, height, left, width } en proportion de la page (et tout ce qu'on veut retrouver ensuite).
+import { gutter, columnOf } from './colonnes.js';
 
 const EDGE = 0.11; // bandes du haut et du bas où vivent les numéros et les titres courants
 
+// Les lignes dans l'ordre de lecture : sur une double page, toute la gauche puis toute la droite.
 export function linesOf(items) {
+  const x = gutter(items);
+  if (x === null) return columnLines(items);
+  return [0, 1].flatMap((side) => columnLines(items.filter((i) => columnOf(i, x) === side)).map((line) => ({ ...line, column: side })));
+}
+
+function columnLines(items) {
   const lines = [];
   for (const item of items) {
     if (!item.text.trim()) continue;
@@ -48,14 +56,15 @@ export function skipped(items, { neighbours = [], notes = false, scanned = false
   if (!body) return out;
   // Notes : en remontant du bas, les lignes écrites plus petit que le texte.
   const small = body * (scanned ? 0.76 : 0.89);
-  const block = [];
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i];
-    if (line.gone) continue;
-    if (line.height >= small || line.top < 0.4) break;
-    block.push(line);
+  for (const column of [0, 1]) { // chaque page d'une double page a ses notes
+    const own = lines.filter((l) => !l.gone && (l.column || 0) === column);
+    const block = [];
+    for (let i = own.length - 1; i >= 0; i--) {
+      if (own[i].height >= small || own[i].top < 0.4) break;
+      block.push(own[i]);
+    }
+    if (block.length < own.length) block.forEach(drop);
   }
-  if (block.length < lines.filter((l) => !l.gone).length) block.forEach(drop);
   // Appels de note : petits chiffres ou astérisques glissés dans une ligne.
   for (const line of lines) {
     if (line.gone) continue;

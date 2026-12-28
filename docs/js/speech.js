@@ -3,6 +3,7 @@ import { $, el } from './dom.js';
 import { prepare } from './prononciation.js';
 import { skipped, edgeShapes, linesOf, withoutMarks } from './texte-seul.js';
 import * as voix from './voix.js';
+import { gutter } from './colonnes.js';
 
 const RATES = [0.8, 1, 1.2, 1.5, 2];
 const TIMERS = [0, 10, 20, 30, 45, 60]; // minutes avant l'arrêt
@@ -40,17 +41,32 @@ export function cut(text) {
 const finished = (text) => /[.!?…:][\s»")\]]*$/.test(text);
 
 // Découpe le texte affiché en phrases, en gardant leur place sur la page. « omit » : les éléments à ne pas lire.
-export function sentencesOf(layer, omit = new Set()) {
+export function sentencesOf(layer, omit = new Set(), order = null) {
   let text = '';
   const places = []; // pour chaque caractère : [nœud, position]
-  const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (node.nodeType === Node.TEXT_NODE) {
-      if (omit.has(node.parentElement)) continue;
-      for (let i = 0; i < node.data.length; i++) { text += node.data[i]; places.push([node, i]); }
-    } else if (node.tagName === 'BR' && text && !text.endsWith(' ')) {
-      if (/\p{L}-$/u.test(text)) { text = text.slice(0, -1); places.pop(); } // mot coupé en fin de ligne
-      else { text += ' '; places.push(null); }
+  const add = (node) => {
+    for (let i = 0; i < node.data.length; i++) { text += node.data[i]; places.push([node, i]); }
+  };
+  const newLine = () => {
+    if (!text || text.endsWith(' ')) return;
+    if (/\p{L}-$/u.test(text)) { text = text.slice(0, -1); places.pop(); } // mot coupé en fin de ligne
+    else { text += ' '; places.push(null); }
+  };
+  if (order) { // double page : les morceaux sont donnés dans l'ordre de lecture
+    let line = null;
+    for (const item of order) {
+      if (omit.has(item.span) || !item.span.firstChild) continue;
+      const centre = item.top + item.height / 2;
+      if (line && (line.column !== item.column || centre < line.top || centre > line.top + line.height)) newLine();
+      if (item.text.trim()) line = item;
+      add(item.span.firstChild);
+    }
+  } else {
+    const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (!omit.has(node.parentElement)) add(node);
+      } else if (node.tagName === 'BR') newLine();
     }
   }
   const found = [];
@@ -66,8 +82,14 @@ function itemsOnScreen(sheet) {
   const box = sheet.getBoundingClientRect();
   return [...sheet.querySelectorAll('.textLayer span')].filter((span) => !span.firstElementChild).map((span) => {
     const r = span.getBoundingClientRect();
-    return { text: span.textContent, top: (r.top - box.top) / box.height, height: r.height / box.height, span };
+    return { text: span.textContent, top: (r.top - box.top) / box.height, height: r.height / box.height, left: (r.left - box.left) / box.width, width: r.width / box.width, span };
   });
+}
+
+// Sur une double page : les morceaux colonne par colonne, de haut en bas. Sinon null.
+function inColumns(items) {
+  if (gutter(items) === null) return null;
+  return linesOf(items).flatMap((line) => line.items.sort((a, b) => a.left - b.left).map((item) => Object.assign(item, { column: line.column })));
 }
 
 // Les mêmes pour une page qui n'est pas à l'écran (texte du PDF ou texte reconnu).
@@ -78,12 +100,15 @@ async function itemsOfPage(doc, n, recognized) {
   for (const item of (await page.getTextContent()).items) {
     if (!item.str?.trim()) continue;
     const size = Math.hypot(item.transform[2], item.transform[3]);
-    const [, y] = view.convertToViewportPoint(item.transform[4], item.transform[5]);
-    items.push({ text: item.str, top: (y - size * 0.8) / view.height, height: size / view.height });
+    const [x, y] = view.convertToViewportPoint(item.transform[4], item.transform[5]);
+    items.push({ text: item.str, top: (y - size * 0.8) / view.height, height: size / view.height, left: x / view.width, width: item.width / view.width });
   }
   if (items.length) return items;
   const lines = await recognized(n) || [];
-  return lines.map(([top, height, words]) => ({ text: words.map((w) => w[0]).join(' '), top, height }));
+  return lines.map(([top, height, words]) => {
+    const last = words.at(-1);
+    return { text: words.map((w) => w[0]).join(' '), top, height, left: words[0][1], width: last[1] + last[2] - words[0][1] };
+  });
 }
 
 export const readSettings = () => ({ voice: null, notes: false, breath: 1, ...JSON.parse(localStorage.getItem('lecture') || '{}') });
@@ -344,14 +369,14 @@ export function createSpeech({ getBook, viewer, goTo, scan, recognized, message,
     const neighbours = await around(doc, n);
     const items = itemsOnScreen(sheet);
     const omit = new Set([...skipped(items, { neighbours, notes: readSettings().notes, scanned })].map((i) => i.span));
-    return joinNext(sentencesOf(sheet.querySelector('.textLayer'), omit), doc, n, scanned);
+    return joinNext(sentencesOf(sheet.querySelector('.textLayer'), omit, inColumns(items)), doc, n, scanned);
   }
 
   // Une phrase à cheval sur deux pages est lue d'un seul souffle.
   async function joinNext(found, doc, n, scanned) {
     const last = found.at(-1);
     if (last && !finished(last.text) && readable(n + 1, 1) === n + 1) {
-      let rest = (await clean(doc, n + 1, scanned)).map((i) => i.text).join(' ').replace(/\s+/g, ' ').trim();
+      let rest = linesOf(await clean(doc, n + 1, scanned)).map((l) => l.text).join(' ').replace(/\s+/g, ' ').trim();
       const [first] = cut(rest);
       if (first) {
         rest = rest.slice(...first);

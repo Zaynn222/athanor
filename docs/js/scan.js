@@ -1,5 +1,6 @@
 // Reconnaissance du texte des pages scannées, faite sur l'appareil : aucune page n'est envoyée ailleurs.
 import * as store from './store.js';
+import { gutter } from './colonnes.js';
 import { $ } from './dom.js';
 
 const WIDTH = 2000;            // largeur de l'image lue, en points
@@ -78,7 +79,19 @@ export function createScan({ getBook, viewer, message, hold, recognized }) {
   }
 
   async function read(canvas) {
-    const { data } = await (await engine()).recognize(canvas, {}, { blocks: true, text: false });
+    const lines = await readArea(canvas);
+    // Double page photographiée d'un coup : chaque moitié est relue seule, c'est bien plus juste.
+    if (canvas.width < canvas.height * 1.1) return lines;
+    const x = gutter(lines.flatMap(([top, height, words]) => words.map(([, left, width]) => ({ left, width, top, height }))));
+    if (x === null) return lines;
+    const cutAt = Math.round(x * canvas.width);
+    const left = await readArea(canvas, { left: 0, top: 0, width: cutAt, height: canvas.height });
+    const right = await readArea(canvas, { left: cutAt, top: 0, width: canvas.width - cutAt, height: canvas.height });
+    return [...left, ...right];
+  }
+
+  async function readArea(canvas, rectangle) {
+    const { data } = await (await engine()).recognize(canvas, rectangle ? { rectangle } : {}, { blocks: true, text: false });
     const lines = [];
     for (const block of data.blocks || []) {
       for (const paragraph of block.paragraphs) {

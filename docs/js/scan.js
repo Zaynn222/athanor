@@ -1,9 +1,10 @@
 // Reconnaissance du texte des pages scannées, faite sur l'appareil : aucune page n'est envoyée ailleurs.
 import * as store from './store.js';
-import { gutter } from './colonnes.js';
+import { inkColumns } from './colonnes.js';
 import { $ } from './dom.js';
 
 const WIDTH = 2000;            // largeur de l'image lue, en points
+const DOUBLE = 2800;           // … et pour une double page
 const MAX_PIXELS = 6_000_000;
 const asset = (name) => new URL(`../vendor/tesseract/${name}`, import.meta.url).href;
 
@@ -16,12 +17,13 @@ let ruler = null;
 // Couche de texte invisible, posée sur les mots reconnus : sélection, surlignage, recherche et voix.
 export function buildLayer(container, lines, width, height, scale) {
   ruler ??= document.createElement('canvas').getContext('2d');
-  for (const [top, tall, words] of lines) {
+  for (const [top, tall, words, column] of lines) {
     const size = Math.max(4, tall * height);
     ruler.font = `${size}px sans-serif`;
     words.forEach(([text, left, wide], i) => {
       const span = document.createElement('span');
       span.textContent = i < words.length - 1 ? `${text} ` : text;
+      if (column !== undefined) span.dataset.column = column;
       span.style.left = `${left * 100}%`;
       span.style.top = `${top * 100}%`;
       span.style.fontFamily = 'sans-serif';
@@ -41,6 +43,7 @@ export function createScan({ getBook, viewer, message, hold, recognized }) {
   let single = null;    // page isolée en cours
   let dismissed = null; // livre pour lequel le bandeau a été fermé
   let percent = 0;
+  let part = [0, 1];     // colonne en cours, nombre de colonnes
 
   async function engine() {
     if (worker) return worker;
@@ -52,7 +55,7 @@ export function createScan({ getBook, viewer, message, hold, recognized }) {
         langPath: asset('').replace(/\/$/, ''),
         workerBlobURL: false,
         cacheMethod: 'none',
-        logger: (m) => { if (m.status === 'recognizing text') { percent = Math.round(m.progress * 100); draw(); } },
+        logger: (m) => { if (m.status === 'recognizing text') { percent = Math.round(((part[0] + m.progress) / part[1]) * 100); draw(); } },
         errorHandler: (error) => console.warn('Reconnaissance', error),
       });
     })();
@@ -69,7 +72,7 @@ export function createScan({ getBook, viewer, message, hold, recognized }) {
 
   async function picture(page) {
     const base = page.getViewport({ scale: 1 });
-    const scale = Math.min(WIDTH / base.width, Math.sqrt(MAX_PIXELS / (base.width * base.height)));
+    const scale = Math.min((base.width > base.height * 1.1 ? DOUBLE : WIDTH) / base.width, Math.sqrt(MAX_PIXELS / (base.width * base.height)));
     const viewport = page.getViewport({ scale });
     const canvas = document.createElement('canvas');
     canvas.width = Math.floor(viewport.width);
@@ -78,16 +81,32 @@ export function createScan({ getBook, viewer, message, hold, recognized }) {
     return canvas;
   }
 
+  // Les colonnes que l'on voit sur l'image : chacune est reconnue seule, dans l'ordre de lecture.
+  function areas(canvas) {
+    const small = document.createElement('canvas');
+    small.width = 800;
+    small.height = Math.round((canvas.height * 800) / canvas.width);
+    const context = small.getContext('2d', { willReadFrequently: true });
+    context.drawImage(canvas, 0, 0, small.width, small.height);
+    const { data } = context.getImageData(0, 0, small.width, small.height);
+    const gray = new Uint8Array(small.width * small.height);
+    for (let i = 0; i < gray.length; i++) gray[i] = (data[i * 4] + data[i * 4 + 1] + data[i * 4 + 2]) / 3;
+    const columns = inkColumns(gray, small.width, small.height);
+    small.width = small.height = 0;
+    if (columns.length < 2) return [];
+    return columns.map(([from, to]) => ({ left: Math.round(from * canvas.width), top: 0, width: Math.floor((to - from) * canvas.width), height: canvas.height }));
+  }
+
   async function read(canvas) {
-    const lines = await readArea(canvas);
-    // Double page photographiée d'un coup : chaque moitié est relue seule, c'est bien plus juste.
-    if (canvas.width < canvas.height * 1.1) return lines;
-    const x = gutter(lines.flatMap(([top, height, words]) => words.map(([, left, width]) => ({ left, width, top, height }))));
-    if (x === null) return lines;
-    const cutAt = Math.round(x * canvas.width);
-    const left = await readArea(canvas, { left: 0, top: 0, width: cutAt, height: canvas.height });
-    const right = await readArea(canvas, { left: cutAt, top: 0, width: canvas.width - cutAt, height: canvas.height });
-    return [...left, ...right];
+    const columns = areas(canvas);
+    if (!columns.length) return readArea(canvas);
+    const lines = [];
+    for (const [i, area] of columns.entries()) {
+      part = [i, columns.length];
+      for (const line of await readArea(canvas, area)) lines.push([...line, i]); // la colonne est retenue
+    }
+    part = [0, 1];
+    return lines;
   }
 
   async function readArea(canvas, rectangle) {
@@ -114,6 +133,7 @@ export function createScan({ getBook, viewer, message, hold, recognized }) {
       const content = await page.getTextContent();
       if (!isBlank(content.items.map((i) => i.str || '').join(''))) return null;
       percent = 0;
+      part = [0, 1];
       const canvas = await picture(page);
       let lines;
       try { lines = await read(canvas); }
@@ -162,7 +182,7 @@ export function createScan({ getBook, viewer, message, hold, recognized }) {
       for (let i = 0; i < doc.numPages && job === mine; i++) {
         const n = ((first - 1 + i) % doc.numPages) + 1;
         const started = performance.now();
-        if (!await store.hasRecognized(book.id, n) && await recognize(book, doc, n)) {
+        if (!await store.readRecognized(book.id, n) && await recognize(book, doc, n)) {
           mine.read++;
           mine.spent += performance.now() - started;
         }

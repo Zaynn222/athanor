@@ -1,14 +1,19 @@
 // Repère ce qui ne fait pas partie du texte : numéros de page, titres répétés, notes de bas de page et appels de note.
 // Chaque morceau : { text, top, height, left, width } en proportion de la page (et tout ce qu'on veut retrouver ensuite).
-import { gutter, columnOf } from './colonnes.js';
+import { gutters, columnOf } from './colonnes.js';
 
 const EDGE = 0.16; // bandes du haut et du bas où vivent les numéros et les titres courants
 
-// Les lignes dans l'ordre de lecture : sur une double page, toute la gauche puis toute la droite.
+// Les lignes dans l'ordre de lecture : une colonne après l'autre, de gauche à droite.
 export function linesOf(items) {
-  const x = gutter(items);
-  if (x === null) return columnLines(items);
-  return [0, 1].flatMap((side) => columnLines(items.filter((i) => columnOf(i, x) === side)).map((line) => ({ ...line, column: side })));
+  // Page scannée : la colonne de chaque morceau a été relevée à la reconnaissance.
+  if (items.some((i) => i.column !== undefined)) {
+    const columns = [...new Set(items.map((i) => i.column ?? 0))].sort((a, b) => a - b);
+    return columns.flatMap((side) => columnLines(items.filter((i) => (i.column ?? 0) === side)).map((line) => ({ ...line, column: side })));
+  }
+  const cuts = gutters(items);
+  if (!cuts.length) return columnLines(items);
+  return [0, ...cuts].flatMap((_, side) => columnLines(items.filter((i) => columnOf(i, cuts) === side)).map((line) => ({ ...line, column: side })));
 }
 
 function columnLines(items) {
@@ -53,6 +58,8 @@ function alike(a, b) {
 }
 
 const looseNumber = (text) => pageNumber.test(text) || (/\d/.test(text) && /^[^\p{L}\d]*[\dIlOo]{1,4}[^\p{L}\d]*$/u.test(text));
+// Titre courant de dictionnaire : « 202/Chakra », « Chambre/203 » (la barre est parfois mal reconnue).
+const folio = /^\W*\d{1,4}\s*[\/|!]\s*\p{L}[\p{L}\s'’()\-]{0,40}\W*$|^\W*\p{L}[\p{L}\s'’()\-]{0,40}[\/|!]\s*\d{1,4}\W*$/u;
 const heading = /^\W*(chapitre|chap\.|livre|partie|section|préface|introduction|avant|conclusion|table|épître|discours)(?!\p{L})/iu;
 const numbered = (text) => /^\d{1,4}\s*[.|\-–—]?\s+\p{L}/u.test(text) || /\p{L}[\s.|,\-–—]+\d{1,4}$/u.test(text);
 function capitals(text) {
@@ -65,7 +72,7 @@ const stamp = /digiti[sz]ed by|num[ée]ris[ée] par|google|gallica|bnf\.fr|archi
 // La première ou la dernière ligne d'une page est-elle un en-tête, un numéro, une mention à sauter ?
 function furniture(line, next, top, body, neighbours) {
   if (top ? line.top > 0.16 : line.top + line.height < 0.84) return false;
-  if (looseNumber(line.text) || stamp.test(line.text)) return true;
+  if (looseNumber(line.text) || stamp.test(line.text) || (top && folio.test(line.text))) return true;
   const own = shape(line.text);
   if (own.length > 2 && neighbours.some((set) => [...set].some((other) => alike(own, other)))) return true;
   if (!next) return false;
@@ -88,7 +95,8 @@ export function skipped(items, { neighbours = [], notes = false, scanned = false
     for (const line of lines) if (!/\p{L}{2,}/u.test(line.text)) drop(line);
   }
   const size = bodyHeight(lines.filter((l) => !l.gone));
-  for (const column of [0, 1]) {
+  const columns = [...new Set(lines.map((l) => l.column || 0))];
+  for (const column of columns) {
     const own = lines.filter((l) => !l.gone && (l.column || 0) === column);
     for (const top of [true, false]) {
       for (let count = 0; count < 3 && own.length; count++) {
@@ -104,7 +112,7 @@ export function skipped(items, { neighbours = [], notes = false, scanned = false
   if (!body) return out;
   // Notes : en remontant du bas, les lignes écrites plus petit que le texte.
   const small = body * (scanned ? 0.76 : 0.89);
-  for (const column of [0, 1]) { // chaque page d'une double page a ses notes
+  for (const column of columns) { // chaque colonne a ses notes
     const own = lines.filter((l) => !l.gone && (l.column || 0) === column);
     const block = [];
     for (let i = own.length - 1; i >= 0; i--) {
@@ -123,5 +131,8 @@ export function skipped(items, { neighbours = [], notes = false, scanned = false
   return out;
 }
 
+// Références de sources entre parenthèses : « (DAVS, 44, 82) », « (OVIM, XI, v. 732-743) ».
+const sources = /\s*\((?=[^()]{0,70}\))(?:[^()]*?\p{Lu}{4}[^()]*|[^()]*?\d+\s*[,.]\s*\d+[^()]*|\p{L}{3,8}\.?\s*,\s*[IVXL\d][^()]*)\)/gu;
+export const withoutSources = (text) => text.replace(sources, '');
 // Appels de note restés collés au texte.
-export const withoutMarks = (text) => text.replace(/[¹²³⁴⁵⁶⁷⁸⁹⁰†‡]+|\*+|\[\d{1,3}\]|(?<=\p{L}{2,}[»"]?)\(\d{1,3}\)|(?<=\p{Ll}{3,}[»"]?)\d{1,3}(?![\p{L}\p{N}])/gu, '');
+export const withoutMarks = (text) => text.replace(/(?<=\p{L})[°®]|[|~^_•]/gu, '').replace(/[¹²³⁴⁵⁶⁷⁸⁹⁰†‡]+|\*+|\[\d{1,3}\]|(?<=\p{L}{2,}[»"]?)\(\d{1,3}\)|(?<=\p{Ll}{3,}[»"]?)\d{1,3}(?![\p{L}\p{N}])/gu, '');

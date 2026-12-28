@@ -1,6 +1,6 @@
 // Stockage local : les PDF dans le système de fichiers privé (OPFS),
 // les informations (dernière page, rubans) dans IndexedDB.
-import { orderLines } from './colonnes.js';
+import { orderLines, gutters } from './colonnes.js';
 const DB = 'athanor';
 let dbPromise;
 
@@ -132,20 +132,16 @@ export async function removeText(id) {
 // Texte reconnu sur les pages scannées : un petit fichier par page.
 const scanName = (id, page) => `${id}.${page}.json`;
 
-export async function hasRecognized(id, page) {
-  try {
-    await (await folder('ocr')).getFileHandle(scanName(id, page));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export async function readRecognized(id, page) {
   try {
     const handle = await (await folder('ocr')).getFileHandle(scanName(id, page));
     const lines = JSON.parse(await (await handle.getFile()).text());
-    return Array.isArray(lines) ? orderLines(lines) : null; // double page : colonne par colonne
+    // Lignes qui portent leur colonne : déjà dans l'ordre de lecture.
+    if (lines?.v === 2) return lines.lines[0]?.length > 3 ? lines.lines : orderLines(lines.lines);
+    if (!Array.isArray(lines)) return null;
+    // Ancienne reconnaissance d'une page en colonnes : ses lignes traversaient les colonnes, elle est à refaire.
+    const boxes = lines.flatMap(([top, height, words]) => words.map(([, left, width]) => ({ left, width, top, height })));
+    return gutters(boxes).length ? null : lines;
   } catch {
     return null; // pas encore reconnue, ou fichier abîmé
   }
@@ -154,7 +150,7 @@ export async function readRecognized(id, page) {
 export async function writeRecognized(id, page, lines) {
   const handle = await (await folder('ocr')).getFileHandle(scanName(id, page), { create: true });
   const writable = await handle.createWritable();
-  await writable.write(JSON.stringify(lines));
+  await writable.write(JSON.stringify({ v: 2, lines }));
   await writable.close();
 }
 

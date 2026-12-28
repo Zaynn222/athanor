@@ -249,7 +249,7 @@ body[data-mood="blanc"] #furnace { color: var(--metal); }
 .marks .spoken { background: rgba(232, 168, 32, 0.34); border-bottom: 3px solid #A31F26; border-radius: 2px; animation: spoken 0.3s ease-out; }
 @keyframes spoken { from { opacity: 0; } to { opacity: 1; } }
 #speechBar { flex-wrap: nowrap; }
-@media (max-width: 420px) { #speechBar { gap: 8px; } #speechBar button, #speechBar #speechPlay { width: 41px; min-width: 41px; height: 44px; } }
+@media (max-width: 420px) { #speechBar { gap: 5px; padding-left: 4px; padding-right: 4px; } #speechBar button, #speechBar #speechPlay { width: 37px; min-width: 37px; height: 44px; } }
 @media (prefers-reduced-motion: reduce) { .marks .spoken { animation: none; } }
 
 /* ---------- Grand écran ---------- */
@@ -308,3 +308,7 @@ body[data-mood="blanc"] #furnace { color: var(--metal); }
   #reader .bar { padding: 0; }
   #reader .bar button { flex-direction: row; min-height: 40px; gap: 8px; }
 }
+#speechBar button svg { display: block; margin: auto; }
+#speechFull[aria-pressed="true"] { background: var(--gold); color: #0B1026; }
+/* En plein écran, les commandes de la voix restent, plus discrètes. */
+#reader.immersive > #speechBar { padding-top: 4px; padding-bottom: 4px; opacity: 0.85; }

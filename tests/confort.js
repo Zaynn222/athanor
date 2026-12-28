@@ -9,6 +9,13 @@ async function run(name, device) {
   console.log(`\n=== ${name} ===`);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'athanor-'));
   const context = await chromium.launchPersistentContext(dir, device);
+  await context.addInitScript(() => { // fausse voix d'appareil, pour l'essai du plein écran pendant l'écoute
+    localStorage.setItem('lecture', '{"voice":"appareil"}');
+    const voice = { name: 'Français', voiceURI: 'fr', lang: 'fr-FR', localService: true };
+    window.__spoken = [];
+    Object.defineProperty(window, 'speechSynthesis', { value: { getVoices: () => [voice], addEventListener() {}, speak(u) { window.__spoken.push(u.text); }, cancel() {} } });
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } set voice(v) {} };
+  });
   const page = context.pages()[0];
   page.setDefaultTimeout(90000);
   const errors = [];
@@ -51,6 +58,22 @@ async function run(name, device) {
   await page.waitForTimeout(700); await ready();
   check(await width() >= small - 1 && await width() >= device.viewport.width * (name === 'pc' ? 0.45 : 0.9), 'pleine largeur', `${Math.round(await width())} px`);
   await page.screenshot({ path: `${SHOTS}/${name}-largeur.png` });
+
+  // Plein écran pendant l'écoute.
+  await page.click('#next'); await ready();
+  await page.click('#listenButton');
+  await page.waitForSelector('.marks .spoken', { state: 'attached' });
+  const said = await page.evaluate(() => window.__spoken.length);
+  await page.click('#speechFull');
+  await page.waitForTimeout(900); await ready();
+  check(await seen('#speechBar') && !(await seen('#reader .bar')) && !(await seen('#reader .top')), 'plein écran pendant l’écoute : seules les commandes de la voix restent');
+  check(await page.locator('.marks .spoken').count() > 0 && await page.evaluate(() => window.__spoken.length) === said, 'la phrase reste coloriée, la lecture ne repart pas');
+  const fit = await page.evaluate(() => [...document.querySelectorAll('#speechBar button')].every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }));
+  check(fit, 'les boutons de la voix tiennent à l’écran');
+  await page.screenshot({ path: `${SHOTS}/${name}-plein-voix.png` });
+  await page.click('#speechFull');
+  check(await seen('#reader .bar'), 'le même bouton rend les barres');
+  await page.click('#speechStop');
 
   await page.click('#back'); await page.waitForSelector('#library:not([hidden]) .book');
   const tops = await page.evaluate(() => ['backup', 'restore', 'send'].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().top)));

@@ -422,7 +422,14 @@ const bigScreen = createBigScreen({ getBook: () => book, viewer, display, goTo, 
 // Un toucher au milieu de la page masque les barres ; un autre les rend. Sans gêner surlignages, voix ni sélection.
 let selected = false;
 let hinted = false;
-const immerse = (on) => $('reader').classList.toggle('immersive', on);
+const immerse = (on) => {
+  $('reader').classList.toggle('immersive', on);
+  $('speechFull').setAttribute('aria-pressed', String(on));
+  $('speechFull').setAttribute('aria-label', on ? 'Quitter le plein écran' : 'Plein écran');
+  if ($('speechFull').title) $('speechFull').title = $('speechFull').getAttribute('aria-label');
+};
+// Pendant l'écoute, toucher une phrase la fait lire : le plein écran a son propre bouton.
+$('speechFull').onclick = () => immerse(!$('reader').classList.contains('immersive'));
 $('stage').addEventListener('pointerdown', () => { selected = !document.getSelection().isCollapsed; });
 $('stage').addEventListener('click', (event) => {
   const { clientX } = event;
